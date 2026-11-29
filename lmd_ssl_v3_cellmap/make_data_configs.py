@@ -1,0 +1,492 @@
+"""lmd_ssl_v3_cellmap: the data configs, from mia-evals' task `cellmap_organelle_semantic_v2` and the
+lmd_ssl_v3 corpus.
+
+Run it in a bsub job: it reads every fit crop's labels and opens every store through miao and mia-train.
+
+    cd ~/projects/mia-train-experiments && bsub -P miaai -n 4 -W 1:00 \
+        -o /nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3_cellmap/jobs/make_data_configs_%J.log \
+        bash lmd_ssl_v3_cellmap/make_data_configs.sh
+
+Writes, in data_configs/:
+
+  train_native.yaml    the task's fit crops at each dataset's native voxel size, without bounding boxes and with
+                       labels outside each crop filled with -1 (ignored), minus the crops miao cannot centre a
+                       256^3 window on. A crop's `weight` follows what its labels hold (weight_of).
+  predict_native.yaml  the task's test crops, each widened by half a window of context and shifted inward at the
+                       image faces, so the prediction lattice covers every crop voxel. No label_key: the scorer
+                       reads the truth from the store.
+
+Every volume carries the intensity window lmd_ssl_v3 pretrained its tissue with (WINDOWS_FROM), which is also
+the window the task's data configs hold; the script stops if the two differ. It ends by comparing the crops it
+shares with lmd_ssl_v2_cellmap's native configs, reading one tile of every test crop, and drawing one training
+window from each dataset.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import os
+import re
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+HERE = Path(__file__).resolve().parent
+EXPERIMENT = HERE.name
+OUT = HERE / "data_configs"
+MIA_EVALS = Path("/groups/scicompsoft/home/orhane/projects/mia-evals")
+TASK = "cellmap_organelle_semantic_v2"
+# The config arm 1a of lmd_ssl_v3 pretrained on; every arm's config is derived from it and shares its windows.
+WINDOWS_FROM = HERE.parent / "lmd_ssl_v3" / "data_configs" / "ext_8nm_p256_swe0.4_min1e8_up8_census20261116.yaml"
+V2_DATA = HERE.parent / "lmd_ssl_v2_cellmap" / "data"
+LMD = "/groups/miaai/miaai/lmd-v0.0.1/data/"
+CELLMAP = Path("/nrs/cellmap/data")
+# CellMap's class table: the copy every lmd store of the first 22 datasets carries (the newer stores carry none).
+CLASSES_CSV = Path(LMD) / "em-mouse-CellMap-jrc-mus-liver/crop-001_fullvol_tissuecrop.zarr/classes.csv"
+CLASSES_SHA256 = "61fea48f0278f95281b752855b46d69ec367b1c367df24d979e0c16608c01958"
+WINDOW = 256
+PARTIAL_WEIGHT = 0.25
+
+sys.path.insert(0, str(MIA_EVALS / "src"))
+from truth.cellmap_v2 import REANNOTATED, TESTED  # noqa: E402  the task's own lists
+
+
+def git_commit(repo: Path) -> str:
+    out = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+    dirty = subprocess.run(["git", "-C", str(repo), "status", "--short", "--untracked-files=no"],
+                           capture_output=True, text=True).stdout.strip()
+    return out.stdout.strip() + (" (dirty)" if dirty else "")
+
+
+# A fit entry's name: a CellMap crop (`<dataset>_crop<N>`), or a label layer of an annotation crop that is not one
+# (`<dataset>_mito<N>` / `_nucleus<N>`, plus `_chromatin` for the crop's second layer; mia-evals' builder, `LAYERS`).
+NAME = re.compile(r"(?P<dataset>.+)_(?P<crop>crop\d+|mito\d+|nucleus\d+)(?P<layer>_chromatin)?")
+
+
+def parts_of(name: str) -> re.Match:
+    match = NAME.fullmatch(name)
+    assert match, f"{name}: neither a CellMap crop nor a label layer of an annotation crop"
+    return match
+
+
+def dataset_of(name: str) -> str:
+    return parts_of(name)["dataset"]
+
+
+def is_layer(name: str) -> bool:
+    return not parts_of(name)["crop"].startswith("crop")
+
+
+def crop_of(name: str) -> int:
+    return int(parts_of(name)["crop"][len("crop"):])
+
+
+# ----------------------------------------------------------------------------------------------------- labels
+
+def read_classes() -> tuple[dict[str, int], set[int]]:
+    """CellMap's ids by name, and the composite ones (whole organelles: sets of part-level ids)."""
+    text = CLASSES_CSV.read_bytes()
+    assert hashlib.sha256(text).hexdigest() == CLASSES_SHA256, "classes.csv is not the one the task was built from"
+    rows = list(csv.reader(text.decode().splitlines()))
+    return {name: int(cid) for name, cid, _ in rows}, {int(cid) for _, cid, members in rows if members}
+
+
+def describe(volume: dict, ids: dict[str, int], composites: set[int]) -> dict:
+    """What a fit crop's labels hold: its kind, and from it the weight training draws it with."""
+    import zarr
+
+    counts = np.bincount(np.asarray(zarr.open_array(f"{volume['path']}/{volume['label_key']}/s0", mode="r")[:]).ravel(),
+                         minlength=256)
+    present = {int(i) for i in np.flatnonzero(counts) if i}
+    parts = sum(int(counts[i]) for i in present if i not in composites)
+    if is_layer(volume["name"]):     # not a CellMap crop: one layer of an annotation crop, the rest unannotated
+        return {"kind": "label layer", "weight": PARTIAL_WEIGHT}
+    dataset, crop = dataset_of(volume["name"]), crop_of(volume["name"])
+    source = sorted(CELLMAP.glob(f"{dataset}/{dataset}.zarr/recon-*/labels/groundtruth/crop{crop}"))
+    assert len(source) == 1, volume["name"]
+    complete = set(TESTED) <= set(os.listdir(source[0]))
+    if complete:
+        kind = "fully annotated" if parts else "fully annotated, whole organelles only"
+    elif present <= {ids["ecs"], ids["cell"], ids["bm"]}:
+        kind = "cell outline"
+    elif not parts:
+        kind = "whole organelles"
+    elif parts >= counts.sum() / 2:
+        kind = "dense, not all 48 classes"
+    else:
+        kind = "single structure"
+    return {"kind": kind, "weight": 1.0 if kind in ("fully annotated", "dense, not all 48 classes") else PARTIAL_WEIGHT}
+
+
+def region_shares(names: list[str]) -> dict[str, int]:
+    """Crop name -> how many annotations of its re-annotated region the list holds (they share one weight)."""
+    shares = {}
+    for dataset, crops in REANNOTATED:
+        held = [f"{dataset}_crop{n}" for n in crops if f"{dataset}_crop{n}" in names]
+        shares.update({name: len(held) for name in held})
+    return shares
+
+
+def layer_shares(names: list[str]) -> dict[str, int]:
+    """Label-layer name -> how many layers of its annotation crop the list holds (they share the crop's weight)."""
+    crop = {name: (dataset_of(name), parts_of(name)["crop"]) for name in names if is_layer(name)}
+    held = Counter(crop.values())
+    return {name: held[key] for name, key in crop.items()}
+
+
+# ----------------------------------------------------------------------------------------------------- windows
+
+class Windows:
+    """The window lmd_ssl_v3 pretrained a crop's tissue with: the full volume's where the corpus holds the
+    dataset's full volume, else the lmd store's the corpus holds. A crop read from CellMap's own tree takes the
+    window of the corpus entry that holds the same array (the full volume, or the dataset's one lmd store, a
+    cut-out of it): probes/labeled_crops_20261129/raw_equal.txt and prelim_v2_*.log on /nrs show equal values."""
+
+    def __init__(self) -> None:
+        self.stores: dict[str, tuple] = {}
+        self.by_dataset: dict[str, set] = defaultdict(set)
+        full: dict[str, set] = defaultdict(set)
+        for v in yaml.safe_load(open(WINDOWS_FROM))["volumes"]:
+            window = (v["normalize_min"], v["normalize_max"])
+            match = re.search(r"/nrs/cellmap/data/([^/]+)/", v["path"])
+            if match:
+                full[match.group(1)].add(window)     # one entry per tissue box, all with the volume's window
+            else:
+                self.stores[v["path"]] = window
+                folder = re.search(r"-CellMap-([^/]+)/", v["path"])
+                if folder:
+                    self.by_dataset[folder.group(1)].add(window)
+        assert all(len(w) == 1 for w in full.values()), "a full volume's boxes disagree about its window"
+        self.full = {dataset: next(iter(w)) for dataset, w in full.items()}
+        self.used: Counter = Counter()
+
+    def of(self, volume: dict) -> tuple:
+        dataset = dataset_of(volume["name"])
+        if dataset in self.full:
+            assert volume["path"] not in self.stores, f"{volume['name']}: the corpus holds its tissue twice"
+            self.used["full volume"] += 1
+            window = self.full[dataset]
+        elif volume["path"] in self.stores:
+            self.used["lmd store"] += 1
+            window = self.stores[volume["path"]]
+        else:
+            held = self.by_dataset[dataset.replace("_", "-")]
+            assert len(held) == 1, f"{volume['name']}: {len(held)} corpus windows for {dataset}"
+            self.used["lmd store of the dataset"] += 1
+            window = next(iter(held))
+        task = (volume["normalize_min"], volume["normalize_max"])
+        assert window == task, f"{volume['name']}: pretrained with {window}, the task's config holds {task}"
+        return window
+
+
+# ----------------------------------------------------------------------------------------------------- miao
+
+def miao_config(volumes: list[dict], output_axes: str):
+    from miao.config import MiaoConfig
+
+    return MiaoConfig(volumes=volumes, resolutions=[[8.0, 8.0, 8.0]], output_axes=output_axes,
+                      patch_size=[WINDOW] * 3)
+
+
+def resolved(volume: dict, output_axes: str):
+    """miao's resolved entry for one volume (its levels, read shapes, offsets), or the error refusing it."""
+    from miao.dataset import VolumeDataset
+
+    try:
+        return VolumeDataset(miao_config([volume], output_axes))._volumes[0]
+    except ValueError as error:
+        return str(error).splitlines()[0]
+
+
+def xyz(values: list) -> list:
+    """A zyx triple (mia-evals' task YAMLs) in the training YAML's xyz order."""
+    return list(reversed(values))
+
+
+# ----------------------------------------------------------------------------------------------------- training
+
+def training_volumes(fit: list[dict], described: dict[str, dict], windows: Windows
+                     ) -> tuple[list[dict], list[str]]:
+    volumes, refused = [], []
+    for v in fit:
+        entry = {"name": v["name"], "path": v["path"], "image_key": v["image_key"], "label_key": v["label_key"],
+                 "format": v["format"], "label_fill": -1, "resolutions": [xyz(r) for r in v["resolutions"]]}
+        info = resolved(entry, "lcxyz")
+        if isinstance(info, str):
+            refused.append(f"{v['name']}: {info}")
+            continue
+        level = info.scales.chosen_levels[0]     # the override must reach miao as the raw's own voxel size
+        assert level == 0 and np.allclose(info.img_level_voxels[level], v["resolutions"][0]), v["name"]
+        volumes.append(entry)
+    shares = region_shares([v["name"] for v in volumes])
+    layers = layer_shares([v["name"] for v in volumes])
+    for entry in volumes:
+        weight = described[entry["name"]]["weight"] / shares.get(entry["name"], 1) / layers.get(entry["name"], 1)
+        if weight != 1.0:
+            entry["weight"] = round(weight, 4)
+        entry["normalize_min"], entry["normalize_max"] = windows.of(next(v for v in fit if v["name"] == entry["name"]))
+    return volumes, refused
+
+
+# ----------------------------------------------------------------------------------------------------- prediction
+
+def prediction_box(crop: list[list[int]], info) -> list[list[int]]:
+    """The level-0 box (storage order) predicting one test crop: the read level's voxels touching the crop plus half a
+    window each side, a whole number of half-window steps long, shifted inward at the image's faces.
+
+    In miao's frame level-0 voxel j is reference coordinate j and voxel i of the read level is `i * f - o`, `f` wide
+    (`VolumeGrid._at_image_level` inverts the box conversion made here). At native resolution the read level is
+    level 0, f = 1 and o = 0; the general form is lmd_ssl_v2_cellmap's, kept so the two generators stay one rule.
+    """
+    factor = np.asarray(info.scales.relative_scale_factors[0], float)
+    offsets = info.scales.image_center_offsets
+    offset = np.asarray(offsets[0], float) if offsets is not None else np.zeros(3)
+    reads = np.asarray(info.scales.read_shapes[0], int)
+    level = int(info.scales.chosen_levels[0])
+    image = np.asarray(info.image_meta.scales[level].shape, int)[info.img_spatial_idx]
+    box = []
+    for (lo, hi), f, o, r, size in zip(crop, factor, offset, reads, image, strict=True):
+        read = int(r + r % 2)                               # VolumeGrid's even read
+        step = read // 2
+        touch_lo = int(np.floor((lo - 0.5 + o) / f - 0.5 - 1e-9)) + 1
+        touch_hi = int(np.ceil((hi - 0.5 + o) / f + 0.5 + 1e-9))
+        first, last = 0, int(size)
+        span = touch_hi - touch_lo
+        n = read + int(np.ceil(span / step)) * step         # >= the crop plus half a window each side
+        while n > last - first and n - step >= max(read, span):
+            n -= step
+        # A one-window lattice above level 0 needs one voxel of slack (miao compares the box with voxel centres
+        # there); VolumeGrid leaves it past its tail.
+        slack = 1 if n == read else 0
+        if n + slack > last - first or n < span:
+            raise SystemExit(f"no whole-step lattice of {read} fits the crop {lo}:{hi} in an image of {size}")
+        start = min(max(touch_lo - (n - span) // 2, first), last - n - slack)
+        box.append([int(np.floor((start - 0.5) * f + 0.5 - o + 1e-9)),
+                    int(np.ceil((start + n + slack - 0.5) * f + 0.5 - o - 1e-9))])
+    return box
+
+
+def grid_of(entry: dict):
+    from prediction.grid import VolumeGrid
+
+    return VolumeGrid(miao_config([entry], "lczyx"), entry["name"], [WINDOW] * 3, cover_box=True)
+
+
+def check_coverage(entry: dict, crop: list[list[int]]) -> str:
+    """Build the real prediction lattice and confirm it covers the crop; one line for the log."""
+    grid = grid_of(entry)
+    covered = []
+    for (a, b), f, o in zip(grid.native_box(), grid.level_factor, grid.level_offset, strict=True):
+        covered.append([a * f - o - f / 2, b * f - o - f / 2])   # reference coordinates
+    inside = all(c0 <= lo - 0.5 + 1e-6 and hi - 0.5 <= c1 + 1e-6
+                 for (lo, hi), (c0, c1) in zip(crop, covered, strict=True))
+    assert inside, f"{entry['name']}: lattice {grid.native_box()} at level {grid.image_level} misses crop {crop}"
+    assert grid.image_level == 0, f"{entry['name']}: read at level {grid.image_level}, not at its native voxel size"
+    return (f"read {grid.read}, voxel {[round(v, 3) for v in grid.effective_voxel]} nm, "
+            f"{len(grid.tiles)} tiles, flush {grid.covers_full_box}")
+
+
+def prediction_volumes(test: list[dict], windows: Windows) -> list[dict]:
+    volumes = []
+    for v in test:
+        entry = {"name": v["name"], "path": v["path"], "image_key": v["image_key"], "format": v["format"],
+                 "resolutions": v["resolutions"]}
+        info = resolved(entry, "lczyx")
+        assert not isinstance(info, str), f"{v['name']}: {info}"
+        assert info.img_spatial_axes == "zyx", v["name"]
+        entry["bounding_box"] = prediction_box(v["bounding_box"], info)
+        entry["normalize_min"], entry["normalize_max"] = windows.of(v)
+        print(f"   {v['name']}: crop {v['bounding_box']} -> box {entry['bounding_box']}; "
+              f"{check_coverage(entry, v['bounding_box'])}")
+        volumes.append(entry)
+    return volumes
+
+
+# ----------------------------------------------------------------------------------------------------- writing
+
+class _Dumper(yaml.SafeDumper):
+    """mia-evals' layout: one block per volume, boxes and voxel sizes inline."""
+
+
+def _sequence(dumper: yaml.SafeDumper, data: list) -> yaml.Node:
+    inline = all(not isinstance(x, dict) for x in data)
+    return dumper.represent_sequence("tag:yaml.org,2002:seq", data, flow_style=inline)
+
+
+_Dumper.add_representer(list, _sequence)
+
+
+def write_yaml(path: Path, header: str, output_axes: str, volumes: list[dict]) -> None:
+    body = yaml.dump({"resolutions": [[8.0, 8.0, 8.0]], "output_axes": output_axes,
+                      "patch_size": [WINDOW] * 3, "volumes": volumes},
+                     Dumper=_Dumper, sort_keys=False, width=120, default_flow_style=False)
+    path.write_text("".join(f"# {line}\n".replace("# \n", "#\n") for line in header.strip().splitlines()) + body)
+
+
+# ----------------------------------------------------------------------------------------------------- checks
+
+def compare_with_v2(part: str, volumes: list[dict]) -> None:
+    """The crops this config shares with lmd_ssl_v2_cellmap's native config of the same split must be the same
+    volumes there: same store, keys, voxel size and box. The format key, the windows and the weights may differ."""
+    old = {v["name"]: v for v in yaml.safe_load(open(V2_DATA / f"{part}_large_native.yaml"))["volumes"]}
+    new = {v["name"]: v for v in volumes}
+
+    def core(v: dict) -> dict:
+        v = {k: x for k, x in v.items() if k not in ("normalize_min", "normalize_max", "weight")}
+        v["format"] = v.pop("zarr_version", v.get("format"))
+        return v
+
+    shared = sorted(old.keys() & new.keys())
+    differing = [n for n in shared if core(old[n]) != core(new[n])]
+    reweighted = [f"{n} {old[n].get('weight', 1.0)} -> {new[n].get('weight', 1.0)}" for n in shared
+                  if old[n].get("weight", 1.0) != new[n].get("weight", 1.0)]
+    print(f"[v2] {part}: {len(new)} volumes here, {len(old)} in lmd_ssl_v2_cellmap; {len(new) - len(shared)} only "
+          f"here, only there {sorted(old.keys() - new.keys())}; of the {len(shared)} shared, "
+          f"{len(shared) - len(differing)} are the same volume and box, {len(differing)} differ {differing}; "
+          f"weights changed for {len(reweighted)}: {reweighted}")
+    assert not differing and not old.keys() - new.keys(), f"{part}: lmd_ssl_v2_cellmap's volumes changed"
+
+
+def intensity_check(volumes: list[dict]) -> None:
+    """One tile per test crop as prediction feeds it: where the window puts the values."""
+    by_dataset = defaultdict(list)
+    for entry in volumes:
+        grid = grid_of(entry)
+        tile = grid.read_image(grid.image_handle(), grid.tiles[len(grid.tiles) // 2][0])
+        by_dataset[dataset_of(entry["name"])].append(
+            (float(tile.mean()), float(tile.std()), float(((tile <= 0) | (tile >= 1)).mean()),
+             entry["normalize_min"], entry["normalize_max"]))
+    print(f"\n== one {WINDOW}^3 tile per test crop, normalized as prediction feeds it")
+    print(f"   {'dataset':30s} crops  window        mean   std    clipped   std at value/255")
+    for dataset, rows in sorted(by_dataset.items()):
+        mean, std, clipped, lo, hi = (np.mean([r[i] for r in rows]) for i in range(5))
+        print(f"   {dataset:30s} {len(rows):5d}  [{lo:3.0f}, {hi:3.0f}]   {mean:.3f}  {std:.3f}  {clipped:7.2%}   "
+              f"{std * (hi - lo) / 255:.3f}")
+
+
+def sample_check(volumes: list[dict], described: dict[str, dict]) -> None:
+    """One training window per dataset and store, drawn by miao from the written entry: the image through its
+    window, the labels through label_fill. Shows the 16-bit stores and the crops read from CellMap's tree."""
+    from miao.dataset import VolumeDataset
+
+    seen, rows = set(), []
+    for entry in volumes:
+        key = (dataset_of(entry["name"]), entry["path"], described[entry["name"]]["kind"])
+        if key in seen:
+            continue
+        seen.add(key)
+        np.random.seed(0)
+        sample = VolumeDataset(miao_config([entry], "lcxyz"))[0]
+        image, label = np.asarray(sample["img"], dtype=np.float32), np.asarray(sample["label"])
+        assert image.shape[-3:] == (WINDOW,) * 3 and label.shape[-3:] == (WINDOW,) * 3, entry["name"]
+        inside = label >= 0
+        rows.append((entry["name"], described[entry["name"]]["kind"], "lmd" if entry["path"].startswith(LMD) else "CellMap",
+                     entry["normalize_min"], entry["normalize_max"], float(image.min()), float(image.max()),
+                     float(image.mean()), float(image.std()), float(inside.mean()), float((label > 0).mean()),
+                     sorted(int(i) for i in np.unique(label[inside]))[:12]))
+    print(f"\n== one training window per dataset, store and kind of crop ({len(rows)}), as miao delivers it")
+    print(f"   {'crop':48s} {'kind':38s} read from  window            image min / max / mean / std     "
+          f"in crop  labelled  ids (first 12)")
+    for name, kind, where, lo, hi, vmin, vmax, mean, std, inside, labelled, ids in rows:
+        print(f"   {name:48s} {kind:38s} {where:8s}  [{lo:6.0f}, {hi:6.0f}]  {vmin:.3f} / {vmax:.3f} / {mean:.3f} / "
+              f"{std:.3f}   {inside:6.1%}  {labelled:7.1%}  {ids}")
+        assert 0.0 <= vmin and vmax <= 1.0 and std > 0, f"{name}: image outside [0, 1] or flat"
+
+
+def load_written(path: Path, expected: int) -> None:
+    """The written file through the calls mia-train's `miao_volumes` dataset makes, as one config."""
+    from miao.config import load_config
+    from miao.dataset import VolumeDataset
+
+    volumes = VolumeDataset(load_config(path))._volumes
+    assert len(volumes) == expected, f"{path.name}: miao holds {len(volumes)} volumes of {expected}"
+    print(f"[make_data_configs] {path.name} loads as one miao config: {len(volumes)} volumes, every one with a "
+          f"window: {all(v.config.normalize_min is not None for v in volumes)}")
+
+
+def main() -> None:
+    import miao
+    import prediction.grid
+
+    # Python skips a missing PYTHONPATH entry without a word: make sure the pinned copies are the ones imported.
+    assert miao.__file__.startswith(os.environ["MIAO_SRC"]), miao.__file__
+    assert prediction.grid.__file__.startswith(os.environ["MIA_TRAIN"]), prediction.grid.__file__
+    evals_commit = git_commit(MIA_EVALS)
+    print(f"[make_data_configs] miao {miao.__file__}\n"
+          f"[make_data_configs] mia-train {prediction.grid.__file__}\n"
+          f"[make_data_configs] mia-evals {evals_commit}, task {TASK}; windows from {WINDOWS_FROM.name}")
+    split = {part: yaml.safe_load(open(MIA_EVALS / "configs" / TASK / "data" / f"{part}.yaml"))["volumes"]
+             for part in ("fit", "test")}
+    ids, composites = read_classes()
+    fit = split["fit"]
+    described = {v["name"]: describe(v, ids, composites) for v in fit}
+
+    today = date.today().isoformat()
+    OUT.mkdir(exist_ok=True)
+    windows = Windows()
+    volumes, refused = training_volumes(fit, described, windows)
+    total = sum(v.get("weight", 1.0) for v in volumes)
+    print(f"\n== train: {len(volumes)} of {len(fit)} fit entries; refused {len(refused)}; windows {dict(windows.used)}")
+    for line in refused:
+        print(f"   refused {line}")
+    print(f"   {'kind':40s} crops  read from CellMap  weight of one   share of draws")
+    kinds = Counter(described[v["name"]]["kind"] for v in volumes)
+    for kind, count in kinds.most_common():
+        own = [v for v in volumes if described[v["name"]]["kind"] == kind]
+        weights = sorted({v.get("weight", 1.0) for v in own})
+        print(f"   {kind:40s} {count:5d}  {sum(not v['path'].startswith(LMD) for v in own):17d}  "
+              f"{' / '.join(f'{w:g}' for w in weights):>13s}   {sum(v.get('weight', 1.0) for v in own) / total:6.1%}")
+    shared = [v for v in volumes if v["name"] in region_shares([x["name"] for x in volumes])]
+    partial = [v for v in volumes if described[v["name"]]["weight"] != 1.0]
+    layered = layer_shares([v["name"] for v in volumes])
+    paired = [name for name, count in layered.items() if count > 1]
+    used = dict(windows.used)
+    write_yaml(OUT / "train_native.yaml", f"""
+{EXPERIMENT} training crops: {TASK}'s fit entries at each dataset's native voxel size ({len(volumes)} of {len(fit)}).
+Generated by make_data_configs.py on {today} from mia-evals {evals_commit} configs/{TASK}/data/fit.yaml;
+edit the generator, not this file.
+No bounding boxes: each window is centred on a crop and labels outside it are -1 (label_fill), which
+semantic_seg ignores. Refused by miao (no centred {WINDOW}^3 window inside the image): {len(refused)}.
+weight: a crop with dense part-level labels (fully annotated, or part-level classes on at least half of
+its voxels) weighs 1; a crop that paints only whole organelles, only the cell outline or a single structure
+weighs {PARTIAL_WEIGHT}, and so does an annotation crop that enters as label layers ({len(partial)} entries in all,
+{sum(v.get('weight', 1.0) for v in partial) / total:.1%} of the draws). The {len(shared)} annotations of the six re-annotated regions share one crop's weight
+per region, and the two label layers of one annotation crop share its weight ({len(paired)} of the {len(layered)} layer entries).
+normalize_min / normalize_max: the window lmd_ssl_v3 pretrained that tissue with, from
+lmd_ssl_v3/data_configs/{WINDOWS_FROM.name}: the full
+volume's where the corpus holds that ({used.get('full volume', 0)} crops), else the lmd store's
+({used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}).""", "lcxyz", volumes)
+    compare_with_v2("train", volumes)
+
+    windows.used.clear()
+    test = split["test"]
+    print(f"\n== predict: {len(test)} test crops")
+    pred = prediction_volumes(test, windows)
+    used = dict(windows.used)
+    print(f"   windows {used}")
+    write_yaml(OUT / "predict_native.yaml", f"""
+{EXPERIMENT} prediction crops: {TASK}'s {len(pred)} test crops at each dataset's native voxel size.
+Generated by make_data_configs.py on {today} from mia-evals {evals_commit} configs/{TASK}/data/test.yaml;
+edit the generator, not this file.
+Each bounding_box (zyx, level-0 voxels) is the crop plus half a window of context, shifted inward at the
+image faces, so the lattice covers every crop voxel. No label_key: predict with --no-truth; the scorer reads
+the store's labels.
+normalize_min / normalize_max: as in train_native.yaml (the full volume's window for
+{used.get('full volume', 0)} crops, the lmd store's for {used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}).""", "lczyx", pred)
+    compare_with_v2("predict", pred)
+    intensity_check(pred)
+    sample_check(volumes, described)
+    print()
+    load_written(OUT / "train_native.yaml", len(volumes))
+    load_written(OUT / "predict_native.yaml", len(pred))
+    print(f"[make_data_configs] wrote {OUT}/train_native.yaml and predict_native.yaml")
+
+
+if __name__ == "__main__":
+    main()
