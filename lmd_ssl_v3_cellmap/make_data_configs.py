@@ -5,7 +5,7 @@ Run it in a bsub job: it reads every fit crop's labels and opens every store thr
 
     cd ~/projects/mia-train-experiments && bsub -P miaai -n 4 -W 1:00 \
         -o /nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3_cellmap/jobs/make_data_configs_%J.log \
-        bash lmd_ssl_v3_cellmap/make_data_configs.sh
+        bash lmd_ssl_v3_cellmap/make_data_configs.sh [task] [--no-window]
 
 Writes, in data_configs/:
 
@@ -16,10 +16,20 @@ Writes, in data_configs/:
                        image faces, so the prediction lattice covers every crop voxel. No label_key: the scorer
                        reads the truth from the store.
 
-Every volume carries the intensity window lmd_ssl_v3 pretrained its tissue with (WINDOWS_FROM), which is also
-the window the task's data configs hold; the script stops if the two differ. It ends by comparing the crops it
-shares with lmd_ssl_v2_cellmap's native configs, reading one tile of every test crop, and drawing one training
-window from each dataset.
+With `cellmap_organelle_semantic_v1` as `task` (lmd_ssl_v2_cellmap's task) it writes train_native_task_v1.yaml
+and predict_native_task_v1.yaml instead: that experiment's volumes, boxes and weights, so that an lmd_ssl_v3
+encoder fine-tuned on them compares with that experiment's rows. `cellmap_organelle_semantic_fewshot_v1`, its
+few-shot companion, gives the `_task_fewshot_v1` files the same way.
+
+`--no-window` writes the same files with no intensity window on the 8-bit stores, under names ending in
+`_nowindow`: for an lmd_ssl_v2 encoder, which pretrained on its 8-bit CellMap volumes as values / 255. A 16-bit
+store keeps its window, since it cannot be read without one (seven fit-only datasets of version 2).
+
+Every volume carries the intensity window lmd_ssl_v3 pretrained its tissue with (WINDOWS_FROM). Version 2's
+data configs in mia-evals hold the same window, and the script stops if the two differ; version 1's hold none.
+It ends by comparing its crops with lmd_ssl_v2_cellmap's native configs (for version 1 the two must hold the
+same volumes, boxes and weights), reading one tile of every test crop, and drawing one training window from
+each dataset.
 """
 
 from __future__ import annotations
@@ -42,6 +52,12 @@ EXPERIMENT = HERE.name
 OUT = HERE / "data_configs"
 MIA_EVALS = Path("/groups/scicompsoft/home/orhane/projects/mia-evals")
 TASK = "cellmap_organelle_semantic_v2"
+PREVIOUS_TASK = "cellmap_organelle_semantic_v1"      # lmd_ssl_v2_cellmap's task
+FEWSHOT_TASK = "cellmap_organelle_semantic_fewshot_v1"   # and its few-shot companion
+SUFFIX = {TASK: "", PREVIOUS_TASK: "_task_v1", FEWSHOT_TASK: "_task_fewshot_v1"}   # of a task's files
+# lmd_ssl_v2_cellmap's tasks, with the word its native configs carry for each: data/<part>_<word>_native.yaml
+V2_SIZE = {PREVIOUS_TASK: "large", FEWSHOT_TASK: "fewshot"}
+NO_WINDOW = "_nowindow"                              # added to the names of files written with --no-window
 # The config arm 1a of lmd_ssl_v3 pretrained on; every arm's config is derived from it and shares its windows.
 WINDOWS_FROM = HERE.parent / "lmd_ssl_v3" / "data_configs" / "ext_8nm_p256_swe0.4_min1e8_up8_census20261116.yaml"
 V2_DATA = HERE.parent / "lmd_ssl_v2_cellmap" / "data"
@@ -97,7 +113,7 @@ def read_classes() -> tuple[dict[str, int], set[int]]:
     return {name: int(cid) for name, cid, _ in rows}, {int(cid) for _, cid, members in rows if members}
 
 
-def describe(volume: dict, ids: dict[str, int], composites: set[int]) -> dict:
+def describe(volume: dict, ids: dict[str, int], composites: set[int], task: str = TASK) -> dict:
     """What a fit crop's labels hold: its kind, and from it the weight training draws it with."""
     import zarr
 
@@ -121,6 +137,8 @@ def describe(volume: dict, ids: dict[str, int], composites: set[int]) -> dict:
         kind = "dense, not all 48 classes"
     else:
         kind = "single structure"
+    if task in V2_SIZE:            # lmd_ssl_v2_cellmap's rule: only a crop without a part-level voxel weighs less
+        return {"kind": kind, "weight": 1.0 if parts else PARTIAL_WEIGHT}
     return {"kind": kind, "weight": 1.0 if kind in ("fully annotated", "dense, not all 48 classes") else PARTIAL_WEIGHT}
 
 
@@ -180,8 +198,9 @@ class Windows:
             assert len(held) == 1, f"{volume['name']}: {len(held)} corpus windows for {dataset}"
             self.used["lmd store of the dataset"] += 1
             window = next(iter(held))
-        task = (volume["normalize_min"], volume["normalize_max"])
-        assert window == task, f"{volume['name']}: pretrained with {window}, the task's config holds {task}"
+        if "normalize_min" in volume:      # version 1's task configs hold no window
+            task = (volume["normalize_min"], volume["normalize_max"])
+            assert window == task, f"{volume['name']}: pretrained with {window}, the task's config holds {task}"
         return window
 
 
@@ -211,9 +230,16 @@ def xyz(values: list) -> list:
 
 # ----------------------------------------------------------------------------------------------------- training
 
-def training_volumes(fit: list[dict], described: dict[str, dict], windows: Windows
+def eight_bit(info) -> bool:
+    """Whether a resolved volume's image is 8-bit. Without a window miao divides by the type's largest value,
+    which suits such a store (values / 255) and no other."""
+    return np.dtype(info.image_meta.scales[0].dtype) == np.uint8
+
+
+def training_volumes(fit: list[dict], described: dict[str, dict], windows: Windows, no_window: bool = False
                      ) -> tuple[list[dict], list[str]]:
-    volumes, refused = [], []
+    """`no_window` leaves the window off the 8-bit stores; a store of another type keeps its window."""
+    volumes, refused, plain = [], [], set()
     for v in fit:
         entry = {"name": v["name"], "path": v["path"], "image_key": v["image_key"], "label_key": v["label_key"],
                  "format": v["format"], "label_fill": -1, "resolutions": [xyz(r) for r in v["resolutions"]]}
@@ -224,13 +250,16 @@ def training_volumes(fit: list[dict], described: dict[str, dict], windows: Windo
         level = info.scales.chosen_levels[0]     # the override must reach miao as the raw's own voxel size
         assert level == 0 and np.allclose(info.img_level_voxels[level], v["resolutions"][0]), v["name"]
         volumes.append(entry)
+        if no_window and eight_bit(info):
+            plain.add(v["name"])
     shares = region_shares([v["name"] for v in volumes])
     layers = layer_shares([v["name"] for v in volumes])
     for entry in volumes:
         weight = described[entry["name"]]["weight"] / shares.get(entry["name"], 1) / layers.get(entry["name"], 1)
         if weight != 1.0:
             entry["weight"] = round(weight, 4)
-        entry["normalize_min"], entry["normalize_max"] = windows.of(next(v for v in fit if v["name"] == entry["name"]))
+        if entry["name"] not in plain:
+            entry["normalize_min"], entry["normalize_max"] = windows.of(next(v for v in fit if v["name"] == entry["name"]))
     return volumes, refused
 
 
@@ -292,7 +321,7 @@ def check_coverage(entry: dict, crop: list[list[int]]) -> str:
             f"{len(grid.tiles)} tiles, flush {grid.covers_full_box}")
 
 
-def prediction_volumes(test: list[dict], windows: Windows) -> list[dict]:
+def prediction_volumes(test: list[dict], windows: Windows, no_window: bool = False) -> list[dict]:
     volumes = []
     for v in test:
         entry = {"name": v["name"], "path": v["path"], "image_key": v["image_key"], "format": v["format"],
@@ -301,7 +330,8 @@ def prediction_volumes(test: list[dict], windows: Windows) -> list[dict]:
         assert not isinstance(info, str), f"{v['name']}: {info}"
         assert info.img_spatial_axes == "zyx", v["name"]
         entry["bounding_box"] = prediction_box(v["bounding_box"], info)
-        entry["normalize_min"], entry["normalize_max"] = windows.of(v)
+        if not (no_window and eight_bit(info)):
+            entry["normalize_min"], entry["normalize_max"] = windows.of(v)
         print(f"   {v['name']}: crop {v['bounding_box']} -> box {entry['bounding_box']}; "
               f"{check_coverage(entry, v['bounding_box'])}")
         volumes.append(entry)
@@ -331,10 +361,11 @@ def write_yaml(path: Path, header: str, output_axes: str, volumes: list[dict]) -
 
 # ----------------------------------------------------------------------------------------------------- checks
 
-def compare_with_v2(part: str, volumes: list[dict]) -> None:
+def compare_with_v2(part: str, volumes: list[dict], same: bool = False, size: str = "large") -> None:
     """The crops this config shares with lmd_ssl_v2_cellmap's native config of the same split must be the same
-    volumes there: same store, keys, voxel size and box. The format key, the windows and the weights may differ."""
-    old = {v["name"]: v for v in yaml.safe_load(open(V2_DATA / f"{part}_large_native.yaml"))["volumes"]}
+    volumes there: same store, keys, voxel size and box. The format key, the windows and the weights may differ.
+    With `same` (version 1 of the task) the two configs must also hold the same crops at the same weights."""
+    old = {v["name"]: v for v in yaml.safe_load(open(V2_DATA / f"{part}_{size}_native.yaml"))["volumes"]}
     new = {v["name"]: v for v in volumes}
 
     def core(v: dict) -> dict:
@@ -351,6 +382,7 @@ def compare_with_v2(part: str, volumes: list[dict]) -> None:
           f"{len(shared) - len(differing)} are the same volume and box, {len(differing)} differ {differing}; "
           f"weights changed for {len(reweighted)}: {reweighted}")
     assert not differing and not old.keys() - new.keys(), f"{part}: lmd_ssl_v2_cellmap's volumes changed"
+    assert not same or (old.keys() == new.keys() and not reweighted), f"{part}: not lmd_ssl_v2_cellmap's config"
 
 
 def intensity_check(volumes: list[dict]) -> None:
@@ -361,7 +393,7 @@ def intensity_check(volumes: list[dict]) -> None:
         tile = grid.read_image(grid.image_handle(), grid.tiles[len(grid.tiles) // 2][0])
         by_dataset[dataset_of(entry["name"])].append(
             (float(tile.mean()), float(tile.std()), float(((tile <= 0) | (tile >= 1)).mean()),
-             entry["normalize_min"], entry["normalize_max"]))
+             entry.get("normalize_min", 0), entry.get("normalize_max", 255)))    # no window: 8-bit / 255
     print(f"\n== one {WINDOW}^3 tile per test crop, normalized as prediction feeds it")
     print(f"   {'dataset':30s} crops  window        mean   std    clipped   std at value/255")
     for dataset, rows in sorted(by_dataset.items()):
@@ -387,7 +419,7 @@ def sample_check(volumes: list[dict], described: dict[str, dict]) -> None:
         assert image.shape[-3:] == (WINDOW,) * 3 and label.shape[-3:] == (WINDOW,) * 3, entry["name"]
         inside = label >= 0
         rows.append((entry["name"], described[entry["name"]]["kind"], "lmd" if entry["path"].startswith(LMD) else "CellMap",
-                     entry["normalize_min"], entry["normalize_max"], float(image.min()), float(image.max()),
+                     entry.get("normalize_min", 0), entry.get("normalize_max", 255), float(image.min()), float(image.max()),
                      float(image.mean()), float(image.std()), float(inside.mean()), float((label > 0).mean()),
                      sorted(int(i) for i in np.unique(label[inside]))[:12]))
     print(f"\n== one training window per dataset, store and kind of crop ({len(rows)}), as miao delivers it")
@@ -417,22 +449,34 @@ def main() -> None:
     # Python skips a missing PYTHONPATH entry without a word: make sure the pinned copies are the ones imported.
     assert miao.__file__.startswith(os.environ["MIAO_SRC"]), miao.__file__
     assert prediction.grid.__file__.startswith(os.environ["MIA_TRAIN"]), prediction.grid.__file__
+    names = [a for a in sys.argv[1:] if not a.startswith("--")]
+    flags = set(sys.argv[1:]) - set(names)
+    assert flags <= {"--no-window"} and len(names) <= 1, f"usage: make_data_configs.py [task] [--no-window], got {sys.argv[1:]}"
+    task = names[0] if names else TASK
+    assert task in SUFFIX, f"{task}: not one of {sorted(SUFFIX)}"
+    previous = task in V2_SIZE
+    # --no-window: the files for an lmd_ssl_v2 encoder, which pretrained on 8-bit volumes without a window.
+    no_window = "--no-window" in flags
+    suffix = SUFFIX[task] + (NO_WINDOW if no_window else "")
+    train_file, predict_file = (OUT / f"{part}_native{suffix}.yaml" for part in ("train", "predict"))
     evals_commit = git_commit(MIA_EVALS)
     print(f"[make_data_configs] miao {miao.__file__}\n"
           f"[make_data_configs] mia-train {prediction.grid.__file__}\n"
-          f"[make_data_configs] mia-evals {evals_commit}, task {TASK}; windows from {WINDOWS_FROM.name}")
-    split = {part: yaml.safe_load(open(MIA_EVALS / "configs" / TASK / "data" / f"{part}.yaml"))["volumes"]
+          f"[make_data_configs] mia-evals {evals_commit}, task {task}; "
+          f"windows from {WINDOWS_FROM.name}" + (", none on 8-bit stores" if no_window else ""))
+    split = {part: yaml.safe_load(open(MIA_EVALS / "configs" / task / "data" / f"{part}.yaml"))["volumes"]
              for part in ("fit", "test")}
     ids, composites = read_classes()
     fit = split["fit"]
-    described = {v["name"]: describe(v, ids, composites) for v in fit}
+    described = {v["name"]: describe(v, ids, composites, task) for v in fit}
 
     today = date.today().isoformat()
     OUT.mkdir(exist_ok=True)
     windows = Windows()
-    volumes, refused = training_volumes(fit, described, windows)
+    volumes, refused = training_volumes(fit, described, windows, no_window)
     total = sum(v.get("weight", 1.0) for v in volumes)
-    print(f"\n== train: {len(volumes)} of {len(fit)} fit entries; refused {len(refused)}; windows {dict(windows.used)}")
+    used = dict(windows.used)
+    print(f"\n== train: {len(volumes)} of {len(fit)} fit entries; refused {len(refused)}; windows {used}")
     for line in refused:
         print(f"   refused {line}")
     print(f"   {'kind':40s} crops  read from CellMap  weight of one   share of draws")
@@ -446,8 +490,12 @@ def main() -> None:
     partial = [v for v in volumes if described[v["name"]]["weight"] != 1.0]
     layered = layer_shares([v["name"] for v in volumes])
     paired = [name for name, count in layered.items() if count > 1]
-    used = dict(windows.used)
-    write_yaml(OUT / "train_native.yaml", f"""
+    size = V2_SIZE.get(task, "large")     # which of lmd_ssl_v2_cellmap's native configs these are compared with
+    # The last lines of a previous task's two headers: how the volumes' intensities are read.
+    unwindowed = ("No normalize_min / normalize_max: miao divides the 8-bit values by 255. lmd_ssl_v2_cellmap read these\n"
+                  "volumes that way, and lmd_ssl_v2 pretrained on these datasets that way.")
+    changes = "miao 0.5.0's `format` key" + ("" if no_window else " and an intensity window on every volume")
+    header = f"""
 {EXPERIMENT} training crops: {TASK}'s fit entries at each dataset's native voxel size ({len(volumes)} of {len(fit)}).
 Generated by make_data_configs.py on {today} from mia-evals {evals_commit} configs/{TASK}/data/fit.yaml;
 edit the generator, not this file.
@@ -461,16 +509,38 @@ per region, and the two label layers of one annotation crop share its weight ({l
 normalize_min / normalize_max: the window lmd_ssl_v3 pretrained that tissue with, from
 lmd_ssl_v3/data_configs/{WINDOWS_FROM.name}: the full
 volume's where the corpus holds that ({used.get('full volume', 0)} crops), else the lmd store's
-({used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}).""", "lcxyz", volumes)
-    compare_with_v2("train", volumes)
+({used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)})."""
+    kept = sum("normalize_min" in v for v in volumes)      # with --no-window: the volumes of 16-bit stores
+    if no_window and not previous:
+        header = header[:header.index("normalize_min / normalize_max:")] + (
+            f"No normalize_min / normalize_max on the {len(volumes) - kept} volumes of 8-bit stores: miao divides their values by\n"
+            f"255, as lmd_ssl_v2 pretrained on its 8-bit CellMap volumes. The {kept} volumes of 16-bit stores keep the\n"
+            f"window of train_native.yaml: such a store cannot be read without one.")
+    if previous:
+        header = f"""
+{EXPERIMENT} training crops on a task of lmd_ssl_v2_cellmap: {task}'s fit crops at each dataset's native voxel size ({len(volumes)} of {len(fit)}).
+Generated by make_data_configs.py on {today} from mia-evals {evals_commit} configs/{task}/data/fit.yaml;
+edit the generator, not this file.
+The volumes and weights of lmd_ssl_v2_cellmap/data/train_{size}_native.yaml (the generator stops if they
+differ), with {changes}.
+No bounding boxes: each window is centred on a crop and labels outside it are -1 (label_fill), which
+semantic_seg ignores. Refused by miao (no centred {WINDOW}^3 window inside the image): {len(refused)}.
+weight: a crop without a part-level voxel (whole-organelle ids only) weighs {PARTIAL_WEIGHT} ({len(partial)} crops,
+{sum(v.get('weight', 1.0) for v in partial) / total:.1%} of the draws); every other crop weighs 1.
+""" + (unwindowed if no_window else f"""normalize_min / normalize_max: the window lmd_ssl_v3 pretrained that tissue with, from
+lmd_ssl_v3/data_configs/{WINDOWS_FROM.name}: the full
+volume's where the corpus holds that ({used.get('full volume', 0)} crops), else the lmd store's
+({used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}). lmd_ssl_v2_cellmap read these volumes without a window (8-bit values / 255).""")
+    write_yaml(train_file, header, "lcxyz", volumes)
+    compare_with_v2("train", volumes, previous, size)
 
     windows.used.clear()
     test = split["test"]
     print(f"\n== predict: {len(test)} test crops")
-    pred = prediction_volumes(test, windows)
+    pred = prediction_volumes(test, windows, no_window)
     used = dict(windows.used)
     print(f"   windows {used}")
-    write_yaml(OUT / "predict_native.yaml", f"""
+    header = f"""
 {EXPERIMENT} prediction crops: {TASK}'s {len(pred)} test crops at each dataset's native voxel size.
 Generated by make_data_configs.py on {today} from mia-evals {evals_commit} configs/{TASK}/data/test.yaml;
 edit the generator, not this file.
@@ -478,14 +548,32 @@ Each bounding_box (zyx, level-0 voxels) is the crop plus half a window of contex
 image faces, so the lattice covers every crop voxel. No label_key: predict with --no-truth; the scorer reads
 the store's labels.
 normalize_min / normalize_max: as in train_native.yaml (the full volume's window for
-{used.get('full volume', 0)} crops, the lmd store's for {used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}).""", "lczyx", pred)
-    compare_with_v2("predict", pred)
+{used.get('full volume', 0)} crops, the lmd store's for {used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)})."""
+    kept = sum("normalize_min" in v for v in pred)
+    if no_window and not previous:
+        header = header[:header.index("normalize_min / normalize_max:")] + (
+            f"No normalize_min / normalize_max on the {len(pred) - kept} crops of 8-bit stores, as in {train_file.name}"
+            + (f"; the {kept} crops of 16-bit stores keep their window." if kept else "."))
+    if previous:
+        header = f"""
+{EXPERIMENT} prediction crops on a task of lmd_ssl_v2_cellmap: {task}'s {len(pred)} test crops at each dataset's native voxel size.
+Generated by make_data_configs.py on {today} from mia-evals {evals_commit} configs/{task}/data/test.yaml;
+edit the generator, not this file.
+The volumes and boxes of lmd_ssl_v2_cellmap/data/predict_{size}_native.yaml (the generator stops if they
+differ), with {changes}.
+Each bounding_box (zyx, level-0 voxels) is the crop plus half a window of context, shifted inward at the
+image faces, so the lattice covers every crop voxel. No label_key: predict with --no-truth; the scorer reads
+the store's labels.
+""" + (unwindowed if no_window else f"""normalize_min / normalize_max: as in {train_file.name} (the full volume's window for
+{used.get('full volume', 0)} crops, the lmd store's for {used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}).""")
+    write_yaml(predict_file, header, "lczyx", pred)
+    compare_with_v2("predict", pred, previous, size)
     intensity_check(pred)
     sample_check(volumes, described)
     print()
-    load_written(OUT / "train_native.yaml", len(volumes))
-    load_written(OUT / "predict_native.yaml", len(pred))
-    print(f"[make_data_configs] wrote {OUT}/train_native.yaml and predict_native.yaml")
+    load_written(train_file, len(volumes))
+    load_written(predict_file, len(pred))
+    print(f"[make_data_configs] wrote {train_file} and {predict_file.name}")
 
 
 if __name__ == "__main__":
