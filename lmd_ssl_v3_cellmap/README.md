@@ -5,43 +5,52 @@ The experiment fine-tunes lmd_ssl_v3 encoders with `semantic_seg` on the fit vol
 [`lmd_ssl_v2_cellmap`](../lmd_ssl_v2_cellmap/), which used version 1 of the task, and keeps what scored best
 there (its arm `3b_simmim_lvd_native_dice`): each dataset's native voxel size and a cross-entropy + Dice loss.
 
-**Status on 2026-12-02:** the first encoder is fine-tuned and scored (see "Runs" and "Results"). Both runs are
-on mia-evals' leaderboard, five checkpoints each: `1a_base_250k` on `cellmap_organelle_semantic_v2` and
-`1a_base_250k_task_v1` on `cellmap_organelle_semantic_v1`. The scores of `1a_base_250k` on version 1's test crops
-are only on the experiment's own board on /nrs: a run fine-tuned on version 2's fit split is not an entry of
-version 1. The two few-shot runs were submitted on 2026-12-02 and `3b` on 2026-12-03; their scores go to the
-experiment's own board.
+**Status on 2026-12-04:** seven runs are fine-tuned and scored (see "Runs" and "Results"). Two are on mia-evals'
+leaderboard, five checkpoints each: `1a_base_250k` on `cellmap_organelle_semantic_v2` and `1a_base_250k_task_v1`
+on `cellmap_organelle_semantic_v1`. The other scores are only on the experiment's own board on /nrs:
+`1a_simmim_lvd_b32_100k`, the two 25k runs (`1a_base_25k`, `1a_simmim_lvd_b32_25k`), the two few-shot runs, and
+`1a_base_250k` on version 1's test crops (a run fine-tuned on version 2's fit split is not an entry of version 1).
 
 ## Runs
+
+A config is named after its encoder, `<pretraining arm>_<pretraining step>`, followed by `_task_<task>` when the
+task is not `cellmap_organelle_semantic_v2`. Until 2026-12-04 the two lmd_ssl_v2-encoder configs at step 100k were
+named `3b` and `3b_task_fewshot_v1`, after `lmd_ssl_v2_cellmap`'s arm; their job logs on /nrs keep those names.
 
 | Config | Encoder | Fit split | Scored on |
 | --- | --- | --- | --- |
 | `1a_base_250k` | lmd_ssl_v3 `1a_base`, step 250k | `cellmap_organelle_semantic_v2`, 328 of its 330 volumes | its 45 test crops |
-| `3b` | lmd_ssl_v2 `1a_simmim_lvd_b32`, step 100k | the same 328 volumes, without intensity windows on the 8-bit stores | the same 45 test crops |
+| `1a_simmim_lvd_b32_100k` | lmd_ssl_v2 `1a_simmim_lvd_b32`, step 100k | the same 328 volumes, without intensity windows on the 8-bit stores | the same 45 test crops |
+| `1a_base_25k` | lmd_ssl_v3 `1a_base`, step 25k | as `1a_base_250k` | the same 45 test crops |
+| `1a_simmim_lvd_b32_25k` | lmd_ssl_v2 `1a_simmim_lvd_b32`, step 25k | as `1a_simmim_lvd_b32_100k` | the same 45 test crops |
 | `1a_base_250k_task_v1` | lmd_ssl_v3 `1a_base`, step 250k | `cellmap_organelle_semantic_v1`, 226 of its 228 crops | its 43 test crops |
 | `1a_base_250k_task_fewshot_v1` | the same | `cellmap_organelle_semantic_fewshot_v1`, its 17 crops | its 193 test crops |
-| `3b_task_fewshot_v1` | lmd_ssl_v2 `1a_simmim_lvd_b32`, step 100k | the same 17 crops, without intensity windows | the same 193 test crops |
+| `1a_simmim_lvd_b32_100k_task_fewshot_v1` | lmd_ssl_v2 `1a_simmim_lvd_b32`, step 100k | the same 17 crops, without intensity windows | the same 193 test crops |
 
-The first three use the recipe of `lmd_ssl_v2_cellmap`'s `3b_simmim_lvd_native_dice_25k`: 25k steps, warmup 3k,
+The first five use the recipe of `lmd_ssl_v2_cellmap`'s `3b_simmim_lvd_native_dice_25k`: 25k steps, warmup 3k,
 learning rate 3e-4, cross-entropy + Dice 1:1, the UNETR head, one node (global batch 8), a checkpoint every 5k
 steps. Only the encoder checkpoint and the data config differ from that config.
 
-`3b` is `lmd_ssl_v2_cellmap`'s 3b on this experiment's task and code: the lmd_ssl_v2 encoder beside
-`1a_base_250k`, from which it differs only in the encoder and in the normalization. Its 8-bit volumes are read
-as values / 255, as that encoder pretrained on them. The 38 fit volumes of 16-bit stores (seven datasets) keep
-their window, since such a store cannot be read without one.
+`1a_simmim_lvd_b32_100k` is the lmd_ssl_v2 encoder beside `1a_base_250k`, from which it differs only in the
+encoder and in the normalization: the encoder and recipe of `lmd_ssl_v2_cellmap`'s 3b on this experiment's task
+and code. Its 8-bit volumes are read as values / 255, as that encoder pretrained on them. The 38 fit volumes of
+16-bit stores (seven datasets) keep their window, since such a store cannot be read without one.
+
+`1a_base_25k` and `1a_simmim_lvd_b32_25k` repeat `1a_base_250k` and `1a_simmim_lvd_b32_100k` with each encoder at
+pretraining step 25k (250k and 100k there), to see what the longer pretraining adds on this task. Each differs
+from its partner only in the `[init]` checkpoint.
 
 The two few-shot runs use the same recipe with 10k steps, a warmup of 1k and a checkpoint every 1k, and all ten
-checkpoints of each are scored. `3b_task_fewshot_v1` is `lmd_ssl_v2_cellmap`'s 3b on this experiment's code: the
-lmd_ssl_v2 encoder, with the volumes read as 8-bit values / 255, as 3b read them and as that encoder pretrained
-on these datasets. The two runs differ only in the encoder and in that normalization. The few-shot test split
-needs 6,936 prediction tiles per checkpoint (version 1 needs 1,613), so 12 jobs share each checkpoint's crops
-(`PREDICT_PARTS=12`).
+checkpoints of each are scored. `1a_simmim_lvd_b32_100k_task_fewshot_v1` is the lmd_ssl_v2 encoder on this
+experiment's code, with the volumes read as 8-bit values / 255, as `lmd_ssl_v2_cellmap`'s 3b read them and as
+that encoder pretrained on these datasets. The two runs differ only in the encoder and in that normalization.
+The few-shot test split needs 6,936 prediction tiles per checkpoint (version 1 needs 1,613), so 12 jobs share
+each checkpoint's crops (`PREDICT_PARTS=12`).
 
 `1a_base_250k_task_v1` places the encoder beside `lmd_ssl_v2_cellmap`'s rows. It trains on that experiment's
-crops with that experiment's weights. Besides the encoder, it differs from 3b in three ways: the volumes are
-read through the intensity windows (3b read 8-bit values / 255), the code is the current one (miao 0.5.0), and
-the run is on H200 GPUs (3b ran on B300s).
+crops with that experiment's weights. Besides the encoder, it differs from that experiment's 3b in three ways:
+the volumes are read through the intensity windows (3b read 8-bit values / 255), the code is the current one
+(miao 0.5.0), and the run is on H200 GPUs (3b ran on B300s).
 
 All five checkpoints of a run (5k to 25k) are scored on the test crops, one record each, as in
 `lmd_ssl_v2_cellmap`. The fit split is the training set, so it cannot choose a checkpoint.
@@ -63,9 +72,9 @@ weights.
 
 ## Results
 
-Mean IoU over the 48 classes, pooled over the test crops. One run per model, scored on 2026-12-02.
+Mean IoU over the 48 classes, pooled over the test crops. One run per model.
 
-On version 1's 43 test crops:
+On version 1's 43 test crops (scored on 2026-12-02):
 
 | Fine-tune step | `lmd_ssl_v2_cellmap` 3b | `1a_base_250k_task_v1` | `1a_base_250k` |
 | --- | --- | --- | --- |
@@ -75,14 +84,60 @@ On version 1's 43 test crops:
 | 20k | 0.4718 | 0.4946 | 0.5023 |
 | 25k | 0.4576 | 0.4332 | 0.4591 |
 
-On version 2's 45 test crops, `1a_base_250k` scores 0.4014, 0.5178, 0.4969, 0.4815 and 0.4304 at those steps.
-
 - **The encoder** is ahead at 5k (+0.120). From 10k on the two encoders are level: +0.006 on average, and the
   sign changes from step to step.
 - **The larger fit split** adds 0.020 on average from 10k on, and is ahead at each of those four steps. Of that,
   0.012 is in the 12 nucleus classes and 0.005 in the 3 peroxisome classes.
 - These are single runs. In `lmd_ssl_v2_cellmap` a second seed changed the score by 0.02 to 0.23 at the same
   step, so a difference of a few hundredths is not resolved.
+
+On version 2's 45 test crops (`1a_base_250k` scored on 2026-12-02, the other three on 2026-12-04 on the
+experiment's own board). The 25k and 100k / 250k in a name are the encoder's pretraining steps:
+
+| Fine-tune step | `1a_simmim_lvd_b32_25k` | `1a_simmim_lvd_b32_100k` | `1a_base_25k` | `1a_base_250k` |
+| --- | --- | --- | --- | --- |
+| 5k | 0.3337 | 0.3288 | 0.3903 | 0.4014 |
+| 10k | 0.4603 | 0.4480 | 0.4809 | 0.5178 |
+| 15k | 0.5070 | 0.4878 | 0.5003 | 0.4969 |
+| 20k | 0.4945 | 0.4645 | 0.4601 | 0.4815 |
+| 25k | 0.4602 | 0.4382 | 0.4253 | 0.4304 |
+
+- **The encoders at their last checkpoint** (`1a_base_250k` against `1a_simmim_lvd_b32_100k`): the lmd_ssl_v3
+  encoder is ahead by 0.07 at 5k and 10k, by 0.01 to 0.02 at 15k and 20k, and behind by 0.01 at 25k. Its best
+  checkpoint (0.5178 at 10k) is 0.030 above the lmd_ssl_v2 encoder's (0.4878 at 15k).
+- **Longer pretraining, lmd_ssl_v3** (250k against 25k steps): ahead at four of the five steps (by 0.011, 0.037,
+  0.021 and 0.005; behind by 0.003 at 15k). The best checkpoint is 0.018 higher (0.5178 at 10k against 0.5003 at
+  15k). At 10k the 250k run scores higher on 31 of the 45 crops, lower on 7 and the same on 7.
+- **Longer pretraining, lmd_ssl_v2** (100k against 25k steps): behind at every step, by 0.005 to 0.030. The best
+  checkpoint is 0.019 lower (0.4878 against 0.5070, both at 15k). Crop by crop the two are level: the mean
+  difference per crop is between -0.007 and +0.003.
+- The four best checkpoints lie within 0.030 of each other (0.4878 to 0.5178), which a second seed can move. So
+  these runs do not show that the longer pretraining raises the score. The lmd_ssl_v3 lead at 10k is the one
+  difference that most crops share.
+- Seven of the 45 crops hold only extracellular space, and every run scores 1.0 on them from 10k on.
+
+The plot of these four runs is `probes/v2_test_curves_20261204/v2_test_curves.png` in the experiment's folder on
+/nrs.
+
+On the few-shot task's 193 test crops (scored on 2026-12-03, on the experiment's own board):
+
+| Fine-tune step | `1a_simmim_lvd_b32_100k_task_fewshot_v1` | `1a_base_250k_task_fewshot_v1` |
+| --- | --- | --- |
+| 1k | 0.1289 | 0.2078 |
+| 2k | 0.2532 | 0.2963 |
+| 3k | 0.3018 | 0.3091 |
+| 4k | 0.3292 | 0.2934 |
+| 5k | 0.3360 | 0.2882 |
+| 6k | 0.3230 | 0.2903 |
+| 7k | 0.3180 | 0.2924 |
+| 8k | 0.3086 | 0.2861 |
+| 9k | 0.2895 | 0.2783 |
+| 10k | 0.2887 | 0.2805 |
+
+- The lmd_ssl_v3 encoder is ahead through 3k and behind from 4k on. Its best checkpoint (0.3091 at 3k) is 0.027
+  below the lmd_ssl_v2 encoder's (0.3360 at 5k).
+- Both runs decline after their best checkpoint and end within 0.01 of each other at 10k.
+- Single runs again, and the two also differ in how the volumes are normalized.
 
 ## The crops
 

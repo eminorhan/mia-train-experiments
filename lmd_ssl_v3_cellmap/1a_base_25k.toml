@@ -1,8 +1,7 @@
-# lmd_ssl_v3_cellmap 3b_task_fewshot_v1: lmd_ssl_v2_cellmap's 3b on the few-shot task, on this experiment's code:
-# the lmd_ssl_v2 encoder (1a_simmim_lvd_b32 at step 100k) with the same recipe and schedule as
-# 1a_base_250k_task_fewshot_v1. The volumes have no intensity window (8-bit values / 255), as 3b read them and
-# as that encoder pretrained on these datasets. The two configs differ in [init] and the data config only.
-experiment_name = "lmd3cm__3b_task_fewshot_v1"
+# lmd_ssl_v3_cellmap 1a_base_25k: 1a_base_250k with lmd_ssl_v3's arm 1a_base at pretraining step 25k instead of
+# 250k, to see what the longer pretraining adds on cellmap_organelle_semantic_v2. The two configs differ in [init]
+# only.
+experiment_name = "lmd3cm__1a_base_25k"
 
 [model]
 name = "dinov3_vit3d"
@@ -22,7 +21,7 @@ use_fa4 = false
 attn_max_score = 1e5
 
 [init]
-path = "/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v2/runs/lmd2__1a_simmim_lvd_b32_20261017_185845/checkpoints/step_100000"
+path = "/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3/runs/lmd3__1a_base_20261125_011836/checkpoints/step_25000"
 prefix = "model."         # the encoder only
 strict = true
 
@@ -62,15 +61,15 @@ dice_weight = 1.0
 
 [data]
 name = "miao_volumes"
-config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3_cellmap/data_configs/train_native_task_fewshot_v1_nowindow.yaml"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3_cellmap/data_configs/train_native.yaml"
 samples_per_epoch = 1000000
 defer_image_ops = true
 
 [trainer]
-max_steps = 10000
+max_steps = 25000
 batch_size = 1
 lr = 0.0003
-warmup_steps = 1000
+warmup_steps = 3000
 min_lr_ratio = 0.001
 weight_decay = 0.05
 grad_clip_norm = 1.0
@@ -82,7 +81,7 @@ compile = true            # needs TORCHINDUCTOR_LAYOUT_OPTIMIZATION=0 (submit.sh
 activation_checkpointing = false
 log_every = 1000
 val_every = 0
-checkpoint_every = 1000
+checkpoint_every = 5000
 num_workers = 8
 seed = 0
 

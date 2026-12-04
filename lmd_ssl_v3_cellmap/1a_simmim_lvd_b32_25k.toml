@@ -1,8 +1,7 @@
-# lmd_ssl_v3_cellmap 3b: lmd_ssl_v2_cellmap's 3b on this experiment's task, cellmap_organelle_semantic_v2, and on
-# this experiment's code: the lmd_ssl_v2 encoder (1a_simmim_lvd_b32 at step 100k) with the recipe and schedule of
-# 1a_base_250k. The 8-bit volumes have no intensity window (values / 255), as that encoder pretrained on them; the
-# 16-bit stores keep theirs. The two configs differ in [init] and the data config only.
-experiment_name = "lmd3cm__3b"
+# lmd_ssl_v3_cellmap 1a_simmim_lvd_b32_25k: 1a_simmim_lvd_b32_100k with the lmd_ssl_v2 encoder at pretraining step
+# 25k instead of 100k, to see what the longer pretraining adds on cellmap_organelle_semantic_v2. The two configs
+# differ in [init] only. As there, the 8-bit volumes have no intensity window (values / 255).
+experiment_name = "lmd3cm__1a_simmim_lvd_b32_25k"
 
 [model]
 name = "dinov3_vit3d"
@@ -22,7 +21,7 @@ use_fa4 = false
 attn_max_score = 1e5
 
 [init]
-path = "/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v2/runs/lmd2__1a_simmim_lvd_b32_20261017_185845/checkpoints/step_100000"
+path = "/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v2/runs/lmd2__1a_simmim_lvd_b32_20261017_185845/checkpoints/step_25000"
 prefix = "model."         # the encoder only
 strict = true
 

@@ -171,6 +171,32 @@ volumes outside LMD are CellMap (39 volumes, 31%), FlyEM (14, 14%), fly LICONN (
   18x that is not confirmed by their labs. Their voxel sizes, and so their resampling to 8 nm, depend on it.
 - **Volumes outside LMD are read in place.** Nothing is copied. Fourteen are read through metadata wrappers
   in `/groups/miaai/miaai/lmd-external-wrappers/`, which hold our metadata and links to the owner's arrays.
+- **One volume lost its finest level while the arms were running.** The owner of
+  `exm-drosophila-flyliconn-matt-brain-dual-20260814` began deleting the finest level of its store on
+  2026-11-30 at 23:26. Every arm that holds the volume reads that level, through one of our wrappers, and a
+  missing chunk reads as zeros without an error. By 2026-12-02 at 21:38, three of the volume's five tissue
+  boxes were gone entirely and the other two kept 8% and 27% of their depth, so 96% of its crops are blank.
+  The volume supplies 1.17% of the base config's crops and 5.5% of the ExM config's. Found on 2026-12-04.
+  - *What each arm saw.* The base config (1a) finished on 2026-11-30 at 22:01, before the deletion began, and
+    the EM config (1b) does not hold the volume. In the other arms its crops turned blank during training:
+    in larger inputs (1f) between steps 167,000 and 200,000, in the ExM config (1c) between steps 27,000 and
+    109,000. Resolution variability (1d), native resolution (1e) and data scaling 10% (1g) started after the
+    deletion began, and the volume was gone by their steps 75,000, 67,000 and 58,000. Data scaling 1% (1h)
+    started on 2026-12-03 and never saw it.
+  - *What was changed on 2026-12-04.* The volume's five entries were removed from the data config of every
+    arm that had not finished. Size exp 0.2 (1i) and size exp 0.8 (1j) had not started and never read the
+    volume. The other six were stopped, or were already waiting after a node failure, and continue without
+    it from their last checkpoint: data scaling 1% (1h) from step 25,000, native resolution (1e) from 75,000,
+    resolution variability (1d) and data scaling 10% (1g) from 125,000, the ExM config (1c) from 175,000 and
+    larger inputs (1f) from 225,000. Up to those steps their weights were trained with the blank crops
+    described above. The ExM config now has 123 entries, native resolution 376, resolution variability 423
+    and the others 420. The files in [`data_configs/`](data_configs/) are the originals; the configs these
+    arms read, with the originals beside them, are in
+    `/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3/jobs/frozen/<arm>/`.
+  - *How it was found.* Two of the 128 fixed crops that follow the masked loss of the larger-inputs arm
+    changed from tissue to zeros (`probes/fixed_crops_1f/` in the experiment's directory on /nrs). The coarser
+    levels of the store are complete. Seven other wrapped volumes of the same kind were checked that day and
+    are complete.
 - **Slow volumes do not slow training.** The two cuttlefish volumes (3.3% of an epoch) are stored in 1024³
   gzip blocks, so one of their crops takes about 6 s to read, against 0.06 s at the median for the other
   volumes. They were paused for that from 2026-11-16 to 2026-11-18. Measured on two B300 GPUs with the base
