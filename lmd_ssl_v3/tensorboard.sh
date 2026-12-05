@@ -8,7 +8,7 @@
 # the newest run directory of that arm, under `tensorboard/` in this experiment's /nrs directory. An arm that
 # starts while TensorBoard is up appears once the links are rebuilt: run `--list` in another terminal.
 #
-# THE ARMS (all: SimMIM, DINOv3 ViT-L at patch 8 from LVD-1689M, global batch 32, 250k steps)
+# THE ARMS (all: SimMIM, patch 8, from LVD-1689M, global batch 32, 250k steps; DINOv3 ViT-L except 1k)
 #   1a_base          the default v3 data config: 8 nm, 256^3 crops, size exponent 0.4
 #   1b_em            EM volumes only
 #   1c_exm           ExM volumes only
@@ -19,6 +19,7 @@
 #   1h_data1pct      1% of every volume's region
 #   1i_swe0.2        size exponent 0.2
 #   1j_swe0.8        size exponent 0.8
+#   1k_vithplus      DINOv3 ViT-H+ in place of the ViT-L, on four nodes with one crop per rank
 #
 # WHAT TO READ
 #   train/loss, val/loss   Masked L1. Not comparable between arms (each draws its own crops) or with lmd_ssl_v2
@@ -33,7 +34,8 @@ EXP=/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3   # this experiment
 RUNS=$EXP/runs
 VIEW=$EXP/tensorboard
 VENV=/groups/scicompsoft/home/orhane/myvenv
-ARMS=(1a_base 1b_em 1c_exm 1d_res_4to16nm 1e_native 1f_p384 1g_data10pct 1h_data1pct 1i_swe0.2 1j_swe0.8)
+ARMS=(1a_base 1b_em 1c_exm 1d_res_4to16nm 1e_native 1f_p384 1g_data10pct 1h_data1pct 1i_swe0.2 1j_swe0.8
+      1k_vithplus)
 
 PORT=6006 LIST=0
 for arg in "$@"; do

@@ -190,8 +190,8 @@ volumes outside LMD are CellMap (39 volumes, 31%), FlyEM (14, 14%), fly LICONN (
     resolution variability (1d) and data scaling 10% (1g) from 125,000, the ExM config (1c) from 175,000 and
     larger inputs (1f) from 225,000. Up to those steps their weights were trained with the blank crops
     described above. The ExM config now has 123 entries, native resolution 376, resolution variability 423
-    and the others 420. The files in [`data_configs/`](data_configs/) are the originals; the configs these
-    arms read, with the originals beside them, are in
+    and the others 420. The ten arms' files in [`data_configs/`](data_configs/) are the originals; the
+    configs these arms read, with the originals beside them, are in
     `/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3/jobs/frozen/<arm>/`.
   - *How it was found.* Two of the 128 fixed crops that follow the masked loss of the larger-inputs arm
     changed from tissue to zeros (`probes/fixed_crops_1f/` in the experiment's directory on /nrs). The coarser
@@ -251,7 +251,10 @@ model, and algorithm configs.
 
 ### Algorithm and model changes
 
-These runs train on the base data config.
+These runs train on the base data config without the volume that lost its finest level (see the note under
+Data): 420 entries instead of 425, in
+[`ext_no-flyliconn-dual_8nm_p256_swe0.4_min1e8_up8_census20261116.yaml`](data_configs/ext_no-flyliconn-dual_8nm_p256_swe0.4_min1e8_up8_census20261116.yaml).
+The base config itself trained on all 425, before the deletion began.
 
 | Config | Algorithm | Model |
 | --- | --- | --- |
