@@ -225,8 +225,8 @@ p99 measured together with the windows on 2026-11-20, inside the new boxes. The 
 
 ## Planned runs
 
-Every run changes one thing about the base config: the cell in bold. The base config is SimMIM on a DINOv3
-ViT-L, trained on the default data config described above.
+The base config is SimMIM on a DINOv3 ViT-L, trained on the default data config described above. In the tables
+below, a cell in bold is what a run changes. Every data-config run changes one thing about the base config.
 
 ### Data config changes
 
@@ -251,13 +251,51 @@ model, and algorithm configs.
 
 ### Algorithm and model changes
 
-These runs train on the base data config without the volume that lost its finest level (see the note under
-Data): 420 entries instead of 425, in
-[`ext_no-flyliconn-dual_8nm_p256_swe0.4_min1e8_up8_census20261116.yaml`](data_configs/ext_no-flyliconn-dual_8nm_p256_swe0.4_min1e8_up8_census20261116.yaml).
-The base config itself trained on all 425, before the deletion began.
+The first two runs change one thing about the base config. The other five change more, so the column
+"Compared with" names the run each is compared with, and the cells in bold are what differs from that run. The
+last column links each run's training config.
 
-| Config | Algorithm | Model |
-| --- | --- | --- |
-| Base config | SimMIM | DINOv3 ViT-L |
-| DINOv3 algorithm | **DINOv3, 3D version** | DINOv3 ViT-L |
-| Larger model | SimMIM | **DINOv3 ViT-H+ (840M parameters)** |
+| Config | Algorithm | Model | Start | Input size | Global batch | Compared with | Training config |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Base config | SimMIM | DINOv3 ViT-L | released checkpoint | 256³ | 32 | | [`1a_base.toml`](1a_base.toml) |
+| DINOv3 algorithm | **DINOv3, 3D version** | DINOv3 ViT-L | released checkpoint | 256³ | 32 | base config | not written yet |
+| Larger model | SimMIM | **DINOv3 ViT-H+ (840M parameters)** | released checkpoint | 256³ | 32 | base config | [`1k_vithplus.toml`](1k_vithplus.toml) |
+| MAE | **MAE** | **plain ViT-L, 8 heads of 128 channels** | **random init** | 256³ | 32 | base config | [`1l_mae.toml`](1l_mae.toml) |
+| MAE, larger inputs | MAE | plain ViT-L, 8 heads of 128 channels | random init | **384³** | 32 | MAE | [`1m_mae_p384.toml`](1m_mae_p384.toml) |
+| MAE, larger batch | MAE | plain ViT-L, 8 heads of 128 channels | random init | 256³ | **64** | MAE | [`1p_mae_b64.toml`](1p_mae_b64.toml) |
+| Sliding-window attention | SimMIM | DINOv3 ViT-L, **attention in sliding windows** | released checkpoint | 384³ | 32 | larger inputs | [`1n_p384_slide16_g4.toml`](1n_p384_slide16_g4.toml) |
+| Sliding-window attention, from scratch | SimMIM | DINOv3 ViT-L, attention in sliding windows, **8 heads of 128 channels** | **random init** | 384³ | 32 | sliding-window attention | [`1o_p384_slide16_g4_scratch.toml`](1o_p384_slide16_g4_scratch.toml) |
+
+- **Data.** These runs train without the volume that lost its finest level (see the note under Data), on 420
+  entries instead of 425. The 256³ runs use
+  [`ext_no-flyliconn-dual_8nm_p256_swe0.4_min1e8_up8_census20261116.yaml`](data_configs/ext_no-flyliconn-dual_8nm_p256_swe0.4_min1e8_up8_census20261116.yaml),
+  the 384³ runs
+  [`ext_no-flyliconn-dual_8nm_p384_swe0.4_min1e8_up8_census20261116.yaml`](data_configs/ext_no-flyliconn-dual_8nm_p384_swe0.4_min1e8_up8_census20261116.yaml).
+  The base config itself trained on all 425, before the deletion began. Larger inputs trained on all 425 up to
+  step 225,000 and on the 420 after it.
+- **MAE.** The encoder sees only the visible 10% of the patches, and a decoder of 4 blocks, 512 wide, predicts
+  the hidden ones. The masks are drawn as in SimMIM: 90% of the crop, in 32-voxel blocks. The loss is the
+  squared error on the raw voxels, where SimMIM's is the absolute error. The plain ViT has rotary position
+  embeddings and, unlike the DINOv3 model, no class or storage tokens and no LayerScale. No released checkpoint
+  fits it, so it starts from random init.
+- **MAE, larger batch.** The MAE run with 8 crops per GPU instead of 4, on the same single node: a global batch
+  of 64. The step count stays at 250,000, so this run sees 16 million crops where every other run sees 8
+  million. At 4 crops per GPU the MAE run needs about 30 GiB of a GPU's 268 GiB (benchmark of 2026-12-08), which
+  leaves room for 8. The run shows what doubling the batch buys, before we consider it for the 384³ MAE run.
+- **Sliding-window attention.** In 20 of the 24 blocks a token attends to a window of at least 16³ tokens
+  (128³ voxels) centered on it. Blocks 5, 11, 17 and 23 keep full global attention. In a benchmark on B300
+  GPUs a training step took 1.57 s, against 4.84 s with global attention in every block (`p384_slide16_g4` in
+  [`attention_variants`](../attention_variants/)).
+- **Head widths.** On B300 GPUs attention runs about 1.3 times faster with heads of 128 channels than with
+  heads of 64 (benchmark of 2026-12-08, `probes/head_width_bench` in this experiment's /nrs directory). The
+  runs that start from random init use the wider heads. Two of the changes shorten a training step by more than
+  10%: the from-scratch sliding-window model has 8 heads of 128 channels (1.20 s per step against 1.56 s), and
+  the MAE decoder has 4 heads of 128 channels (1.58 s against 1.96 s at 384³). The MAE encoder has 8 heads of
+  128 channels too. That gains about 1% in pretraining, where the encoder sees 10% of the tokens, but its
+  attention over all tokens, as in fine-tuning and prediction, runs 1.35 times faster (50.6 ms per layer
+  against 68.6 ms for four 256³ crops). A run that starts from the released checkpoint keeps that
+  checkpoint's 16 heads of 64 channels.
+- **Code.** The runs down to the larger model use mia-train 8af6a8f and miao 28229ac, as the data-config runs
+  do. The sliding-window runs use mia-train 5b3aac1, the next commit, which fixes the compiled sliding-window
+  layer. The MAE runs use mia-train d414a95, which adds block masking to MAE, and miao 0.5.0. Their data
+  configs are the same two files in that format (`..._miao0.5.yaml`). [`submit.sh`](submit.sh) names the commits.

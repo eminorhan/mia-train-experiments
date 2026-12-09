@@ -10,6 +10,7 @@
 #   bash lmd_ssl_v3_cellmap/score.sh ... --predict-only | --score-only | --dry-run
 #   PREDICT_QUEUE=gpu_b300 PREDICT_WALL=12:00 bash lmd_ssl_v3_cellmap/score.sh ...
 #   PREDICT_PARTS=12 bash lmd_ssl_v3_cellmap/score.sh ...        # 12 prediction jobs per checkpoint (see below)
+#   PREDICT_SLOTS=12 bash lmd_ssl_v3_cellmap/score.sh ...        # slots per prediction job; default 4 (160 GiB)
 #   SCORE_QUEUE=local bash lmd_ssl_v3_cellmap/score.sh ...       # the scorers' queue; default: LSF's choice (short)
 #   SCORE_AFTER="<job> ..." bash lmd_ssl_v3_cellmap/score.sh ... --score-only   # the scorer also waits for these jobs
 #   BOARD=$EXP/eval/board bash lmd_ssl_v3_cellmap/score.sh ...   # records into that board, not mia-evals' leaderboard
@@ -54,6 +55,10 @@ PROJECT=miaai
 EXP=/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3_cellmap
 PREDICT_QUEUE=${PREDICT_QUEUE:-gpu_h200}
 PARTS=${PREDICT_PARTS:-1}       # prediction jobs per checkpoint, each with its share of the crops
+# Slots per prediction job (40 GiB each on the A100, H100, H200 and B300 queues). A job uses one core and peaks at
+# 141 GiB on these three tasks (the 75-class scores of a 768^3 crop), so 4 is the floor: 2 would be killed for
+# memory. Raise it for a queue with less memory per slot or a task with larger crops.
+PREDICT_SLOTS=${PREDICT_SLOTS:-4}
 SCORE_QUEUE=${SCORE_QUEUE:-}    # empty = LSF picks (short). `local` when short dispatches nothing behind a backlog.
 SCORE_AFTER=${SCORE_AFTER:-}
 BOARD=${BOARD:-}                # a leaderboard root of its own; empty = mia-evals' leaderboard
@@ -168,7 +173,7 @@ $VENV/bin/python src/predict.py \$RUN --step $step --data-config $data --out $ar
 touch $mark
 $finish
 EOF
-      args=(-q "$PREDICT_QUEUE" -gpu "num=1" -n 12 -W "$WALL")
+      args=(-q "$PREDICT_QUEUE" -gpu "num=1" -n "$PREDICT_SLOTS" -W "$WALL")
       [[ -n "$AFTER" && ! -d "$run/checkpoints/step_$step" ]] && args+=(-w "done($AFTER)")   # not saved yet
       pids="$pids $(submit "lmd3cm_p_${ARM}_$tag" "$JOBS/predict_$tag.sh" "${args[@]}")"
     done

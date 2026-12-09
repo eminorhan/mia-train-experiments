@@ -36,7 +36,10 @@ SMOKE_RUNS=$RUNS/smoke              # the smoke's run directories
 # gpu_b300 or gpu_h200. The run fits an H200 (peak 99.8 of 139.8 GiB, measured 2026-11-30) at about half a
 # B300's speed.
 QUEUE=${QUEUE:-gpu_b300}
-SLOTS_PER_GPU=12                    # on both queues
+# Slots per GPU (a slot = one core with two threads, and 40 GiB): 1 on H200, 2 on B300. On H200 a run keeps its
+# 96-slot pace at 8 slots (measured 2026-12-06: about 10 busy threads, peak 235 GiB of the 320 GiB limit). On B300
+# this recipe kept 18 to 19 threads busy at 96 slots; fewer slots are not measured there yet.
+if [[ $QUEUE == gpu_h200 ]]; then SLOTS_PER_GPU=${SLOTS_PER_GPU:-1}; else SLOTS_PER_GPU=${SLOTS_PER_GPU:-2}; fi
 SMOKE_GPUS=${SMOKE_GPUS:-1}         # the smoke's GPUs; its derived config gets dp_shard = SMOKE_GPUS
 # The miao the job imports: a read-only copy of one commit of our fork (github.com/eminorhan/miao), first on
 # PYTHONPATH; the job stops unless it is the miao imported. c53052d = miao 0.5.0.

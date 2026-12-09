@@ -12,6 +12,7 @@
 #   - The node count is read from the config: dp_replicate nodes of dp_shard x tp GPUs each. One node goes to
 #     gpu_b300 under `torchrun --standalone`; several go to gpu_b300_parallel under mia-train's
 #     deploy/lsf/launch_multinode.sh (arm 1f_p384: four nodes). The smoke always runs on one node.
+#   - The mia-train and miao commits a job runs depend on the arm: see "The code an arm runs" below.
 #   - EXCLUDE_HOSTS="host1 host2" keeps jobs off the named nodes. Default: none.
 #   - Each one-node job keeps its Python and compile caches in node-local scratch and deletes them when it ends.
 #   - An arm's configs are frozen at its first real submission: its TOML and the data config it names are copied
@@ -27,8 +28,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # The mia-train the job runs: a read-only copy of one commit (git archive), so that work in the checkout cannot
 # reach an arm that starts, requeues or resumes later. The job stops unless it is the mia-train imported.
-# 8af6a8f = master on 2026-11-18.
-MIA_TRAIN=${MIA_TRAIN:-/nrs/scicompsoft/orhane/probes/mia-train-pinned/8af6a8f}
+# Which commit depends on the arm: see "The code an arm runs" below. MIA_TRAIN in the environment overrides it.
+MIA_TRAIN=${MIA_TRAIN:-}
+PINS=/nrs/scicompsoft/orhane/probes     # the read-only copies: mia-train-pinned/<commit>, miao-pinned/<commit>
+MAE_COMMIT=d414a95                      # the mia-train commit with MAE block masking (arms 1l, 1m, 1p)
 VENV=/groups/scicompsoft/home/orhane/myvenv
 PROJECT=miaai
 EXP=/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3   # this experiment's home on /nrs
@@ -42,16 +45,14 @@ SLOTS_PER_GPU=12
 SMOKE_GPUS=${SMOKE_GPUS:-1}         # the smoke's GPUs; its derived config gets dp_replicate = 1, dp_shard = SMOKE_GPUS
 EXCLUDE_HOSTS=${EXCLUDE_HOSTS:-}
 # The miao the job imports: a read-only copy of one commit of our fork (github.com/eminorhan/miao), first on
-# PYTHONPATH; the job stops unless it is the miao imported. 28229ac = 0.4.2+fork.5, the first that lets
-# mia-train load the N5 and precomputed volumes of this experiment's data configs.
-MIAO_SRC=${MIAO_SRC:-/nrs/scicompsoft/orhane/probes/miao-pinned/28229ac/src}
+# PYTHONPATH; the job stops unless it is the miao imported. It depends on the arm too; MIAO_SRC overrides it.
+MIAO_SRC=${MIAO_SRC:-}
 THREADS="export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4"
 # inductor's layout optimisation can hand cuDNN SDPA a query with a non-unit last stride under compile, killing
 # the run at step 1; every compiled run of ours sets this. A multi-node run does not get it (the launcher starts a
 # fresh shell on each node), and SimMIM does not need it: the compiler leaves the layout alone for a model with one
 # convolution (measured 2026-11-17, probes/layout_opt on /nrs).
 COMPILE_ENV="export TORCHINDUCTOR_LAYOUT_OPTIMIZATION=0"
-LAUNCHER=$MIA_TRAIN/deploy/lsf/launch_multinode.sh
 WRAPPERS=/groups/miaai/miaai/lmd-external-wrappers   # our wrappers around volumes that stay in their owners' folders
 
 DRY=0 SMOKE=1 REAL=1
@@ -68,6 +69,20 @@ done
 : "${NAME:?usage: submit.sh [--dry-run] [--smoke|--no-smoke] <config name without .toml>}"
 CONFIG="$HERE/$NAME.toml"
 [[ -f $CONFIG ]] || { echo "no such config: $CONFIG" >&2; exit 2; }
+
+# The code an arm runs.
+#   1a to 1k  mia-train 8af6a8f (master on 2026-11-18) and miao 28229ac (0.4.2+fork.5, the first that lets
+#             mia-train load the N5 and precomputed volumes of this experiment's data configs).
+#   1n, 1o    mia-train 5b3aac1, the next commit: it fixes the compiled sliding-window layer. The same miao.
+#   1l, 1m, 1p  the mia-train commit that gives MAE block masking. It follows the miao 0.5.0 migration, so
+#             these arms run on miao 0.5.0 (c53052d) and on data configs in its format.
+case $NAME in
+  1l_*|1m_*|1p_*) : "${MIA_TRAIN:=$PINS/mia-train-pinned/$MAE_COMMIT}" "${MIAO_SRC:=$PINS/miao-pinned/c53052d/src}" ;;
+  1n_*|1o_*) : "${MIA_TRAIN:=$PINS/mia-train-pinned/5b3aac1}" "${MIAO_SRC:=$PINS/miao-pinned/28229ac/src}" ;;
+  *)         : "${MIA_TRAIN:=$PINS/mia-train-pinned/8af6a8f}" "${MIAO_SRC:=$PINS/miao-pinned/28229ac/src}" ;;
+esac
+[[ -d $MIA_TRAIN/src && -d $MIAO_SRC/miao ]] || { echo "$NAME: no mia-train at $MIA_TRAIN or no miao at $MIAO_SRC" >&2; exit 2; }
+LAUNCHER=$MIA_TRAIN/deploy/lsf/launch_multinode.sh
 GEN=$LOGS; if (( DRY )); then GEN=$LOGS/dryrun; fi   # where this call writes job scripts and config copies
 mkdir -p "$RUNS" "$LOGS" "$SMOKE_RUNS" "$SMOKE_LOGS" "$GEN/smoke"
 

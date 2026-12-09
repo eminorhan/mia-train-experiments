@@ -5,15 +5,19 @@ The experiment fine-tunes lmd_ssl_v3 encoders with `semantic_seg` on the fit vol
 [`lmd_ssl_v2_cellmap`](../lmd_ssl_v2_cellmap/), which used version 1 of the task, and keeps what scored best
 there (its arm `3b_simmim_lvd_native_dice`): each dataset's native voxel size and a cross-entropy + Dice loss.
 
-**Status on 2026-12-05:** nine runs are fine-tuned and scored (see "Runs" and "Results"). Seven are on mia-evals'
+**Status on 2026-12-06:** twelve runs are fine-tuned and scored (see "Runs" and "Results"). Seven are on mia-evals'
 leaderboard: four on `cellmap_organelle_semantic_v2` (`1a_base_250k`, `1a_base_25k`, `1a_simmim_lvd_b32_100k`,
 `1a_simmim_lvd_b32_25k`; five checkpoints each), `1a_base_250k_task_v1` on `cellmap_organelle_semantic_v1` (five),
-and the two few-shot runs on `cellmap_organelle_semantic_fewshot_v1` (ten each). The two 50k runs (`1a_base_50k`,
-`1a_simmim_lvd_b32_50k`) are scored on the experiment's own board on /nrs only. So are the scores of
-`1a_base_250k` on version 1's test crops: a run fine-tuned on version 2's fit split is not an entry of version 1.
+and the two few-shot runs on `cellmap_organelle_semantic_fewshot_v1` (ten each). The five runs added on 2026-12-05
+(`1a_base_50k`, `1a_base_75k`, `1a_base_100k`, `1a_simmim_lvd_b32_50k`, `1a_simmim_lvd_b32_75k`) are scored on the
+experiment's own board on /nrs only. So are the scores of `1a_base_250k` on version 1's test crops: a run
+fine-tuned on version 2's fit split is not an entry of version 1.
 
-Three more runs are in progress (submitted 2026-12-05): `1a_base_75k`, `1a_simmim_lvd_b32_75k` and `1a_base_100k`.
-With them every pretraining checkpoint up to 100k of both encoders is fine-tuned on `cellmap_organelle_semantic_v2`.
+Every pretraining checkpoint up to 100k of both encoders is now fine-tuned on `cellmap_organelle_semantic_v2`.
+
+Five more runs are in progress (submitted 2026-12-06): `1a_base_125k`, `1a_base_150k`, `1a_base_175k`,
+`1a_base_200k` and `1a_base_225k`. With them all ten pretraining checkpoints of lmd_ssl_v3's `1a_base` (every 25k
+steps to 250k) are fine-tuned on `cellmap_organelle_semantic_v2`.
 
 ## Runs
 
@@ -32,11 +36,16 @@ named `3b` and `3b_task_fewshot_v1`, after `lmd_ssl_v2_cellmap`'s arm; their job
 | `1a_base_75k` | lmd_ssl_v3 `1a_base`, step 75k | as `1a_base_250k` | the same 45 test crops |
 | `1a_simmim_lvd_b32_75k` | lmd_ssl_v2 `1a_simmim_lvd_b32`, step 75k | as `1a_simmim_lvd_b32_100k` | the same 45 test crops |
 | `1a_base_100k` | lmd_ssl_v3 `1a_base`, step 100k | as `1a_base_250k` | the same 45 test crops |
+| `1a_base_125k` | lmd_ssl_v3 `1a_base`, step 125k | as `1a_base_250k` | the same 45 test crops |
+| `1a_base_150k` | lmd_ssl_v3 `1a_base`, step 150k | as `1a_base_250k` | the same 45 test crops |
+| `1a_base_175k` | lmd_ssl_v3 `1a_base`, step 175k | as `1a_base_250k` | the same 45 test crops |
+| `1a_base_200k` | lmd_ssl_v3 `1a_base`, step 200k | as `1a_base_250k` | the same 45 test crops |
+| `1a_base_225k` | lmd_ssl_v3 `1a_base`, step 225k | as `1a_base_250k` | the same 45 test crops |
 | `1a_base_250k_task_v1` | lmd_ssl_v3 `1a_base`, step 250k | `cellmap_organelle_semantic_v1`, 226 of its 228 crops | its 43 test crops |
 | `1a_base_250k_task_fewshot_v1` | the same | `cellmap_organelle_semantic_fewshot_v1`, its 17 crops | its 193 test crops |
 | `1a_simmim_lvd_b32_100k_task_fewshot_v1` | lmd_ssl_v2 `1a_simmim_lvd_b32`, step 100k | the same 17 crops, without intensity windows | the same 193 test crops |
 
-The first ten use the recipe of `lmd_ssl_v2_cellmap`'s `3b_simmim_lvd_native_dice_25k`: 25k steps, warmup 3k,
+The first fifteen use the recipe of `lmd_ssl_v2_cellmap`'s `3b_simmim_lvd_native_dice_25k`: 25k steps, warmup 3k,
 learning rate 3e-4, cross-entropy + Dice 1:1, the UNETR head, one node (global batch 8), a checkpoint every 5k
 steps. Only the encoder checkpoint and the data config differ from that config.
 
@@ -45,9 +54,10 @@ encoder and in the normalization: the encoder and recipe of `lmd_ssl_v2_cellmap`
 and code. Its 8-bit volumes are read as values / 255, as that encoder pretrained on them. The 38 fit volumes of
 16-bit stores (seven datasets) keep their window, since such a store cannot be read without one.
 
-The configs at an earlier pretraining step (`1a_base_25k`, `_50k`, `_75k`, `_100k` and `1a_simmim_lvd_b32_25k`,
-`_50k`, `_75k`) repeat `1a_base_250k` and `1a_simmim_lvd_b32_100k` with the encoder at that step, to see what the
-longer pretraining adds on this task. Each differs from its partner only in the `[init]` checkpoint.
+The configs at an earlier pretraining step (`1a_base_25k` to `1a_base_225k`, every 25k steps, and
+`1a_simmim_lvd_b32_25k`, `_50k`, `_75k`) repeat `1a_base_250k` and `1a_simmim_lvd_b32_100k` with the encoder at
+that step, to see what the longer pretraining adds on this task. Each differs from its partner only in the
+`[init]` checkpoint.
 
 The two few-shot runs use the same recipe with 10k steps, a warmup of 1k and a checkpoint every 1k, and all ten
 checkpoints of each are scored. `1a_simmim_lvd_b32_100k_task_fewshot_v1` is the lmd_ssl_v2 encoder on this
@@ -101,48 +111,53 @@ On version 1's 43 test crops (scored on 2026-12-02):
   step, so a difference of a few hundredths is not resolved.
 
 On version 2's 45 test crops, by the encoder's pretraining steps (the number in a config's name). `1a_base_250k`
-was scored on 2026-12-02, the 25k runs and `1a_simmim_lvd_b32_100k` on 2026-12-04, and the 50k runs on
-2026-12-05. The 75k runs and `1a_base_100k` are in progress.
+was scored on 2026-12-02, the 25k runs and `1a_simmim_lvd_b32_100k` on 2026-12-04, the 50k runs on 2026-12-05,
+and the 75k runs and `1a_base_100k` on 2026-12-06.
 
 lmd_ssl_v2 encoder, `1a_simmim_lvd_b32_<steps>`:
 
-| Fine-tune step | 25k | 50k | 100k |
-| --- | --- | --- | --- |
-| 5k | 0.3337 | 0.3527 | 0.3288 |
-| 10k | 0.4603 | 0.4758 | 0.4480 |
-| 15k | 0.5070 | 0.5115 | 0.4878 |
-| 20k | 0.4945 | 0.4936 | 0.4645 |
-| 25k | 0.4602 | 0.4435 | 0.4382 |
+| Fine-tune step | 25k | 50k | 75k | 100k |
+| --- | --- | --- | --- | --- |
+| 5k | 0.3337 | 0.3527 | 0.3883 | 0.3288 |
+| 10k | 0.4603 | 0.4758 | 0.4630 | 0.4480 |
+| 15k | 0.5070 | 0.5115 | 0.4891 | 0.4878 |
+| 20k | 0.4945 | 0.4936 | 0.4785 | 0.4645 |
+| 25k | 0.4602 | 0.4435 | 0.4365 | 0.4382 |
+| best | 0.5070 | 0.5115 | 0.4891 | 0.4878 |
+| mean, 10k to 25k | 0.4805 | 0.4811 | 0.4668 | 0.4596 |
 
 lmd_ssl_v3 encoder, `1a_base_<steps>`:
 
-| Fine-tune step | 25k | 50k | 250k |
-| --- | --- | --- | --- |
-| 5k | 0.3903 | 0.4106 | 0.4014 |
-| 10k | 0.4809 | 0.5002 | 0.5178 |
-| 15k | 0.5003 | 0.4837 | 0.4969 |
-| 20k | 0.4601 | 0.4597 | 0.4815 |
-| 25k | 0.4253 | 0.4160 | 0.4304 |
+| Fine-tune step | 25k | 50k | 75k | 100k | 250k |
+| --- | --- | --- | --- | --- | --- |
+| 5k | 0.3903 | 0.4106 | 0.3902 | 0.4379 | 0.4014 |
+| 10k | 0.4809 | 0.5002 | 0.5205 | 0.5158 | 0.5178 |
+| 15k | 0.5003 | 0.4837 | 0.4940 | 0.4999 | 0.4969 |
+| 20k | 0.4601 | 0.4597 | 0.4801 | 0.4722 | 0.4815 |
+| 25k | 0.4253 | 0.4160 | 0.4306 | 0.4288 | 0.4304 |
+| best | 0.5003 | 0.5002 | 0.5205 | 0.5158 | 0.5178 |
+| mean, 10k to 25k | 0.4666 | 0.4649 | 0.4813 | 0.4792 | 0.4816 |
 
+- **lmd_ssl_v3: a step up between 50k and 75k pretraining steps, then flat.** The 75k, 100k and 250k runs peak at
+  0.5158 to 0.5205 and average 0.4792 to 0.4816 from 10k on. The 25k and 50k runs peak at 0.5003 and 0.5002 and
+  average 0.4666 and 0.4649. From 10k on the 75k and 100k runs stay within 0.010 of the 250k run at every step.
+- **lmd_ssl_v2: the opposite direction.** The 25k and 50k runs peak at 0.5070 and 0.5115 and average 0.4805 and
+  0.4811. The 75k and 100k runs peak at 0.4891 and 0.4878 and average 0.4668 and 0.4596.
+- **Size.** Both shifts are between 0.013 and 0.024 and rest on single runs. In `lmd_ssl_v2_cellmap` a second seed
+  changed the score by 0.02 to 0.23 at the same step, so neither shift is established. The nine best checkpoints
+  lie between 0.4878 and 0.5205.
 - **The encoders at their last checkpoint** (`1a_base_250k` against `1a_simmim_lvd_b32_100k`): the lmd_ssl_v3
   encoder is ahead by 0.07 at 5k and 10k, by 0.01 to 0.02 at 15k and 20k, and behind by 0.01 at 25k. Its best
   checkpoint (0.5178 at 10k) is 0.030 above the lmd_ssl_v2 encoder's (0.4878 at 15k).
-- **Longer pretraining, lmd_ssl_v3** (250k against 25k steps): ahead at four of the five steps (by 0.011, 0.037,
-  0.021 and 0.005; behind by 0.003 at 15k). The best checkpoint is 0.018 higher (0.5178 at 10k against 0.5003 at
-  15k). At 10k the 250k run scores higher on 31 of the 45 crops, lower on 7 and the same on 7.
-- **Longer pretraining, lmd_ssl_v2** (100k against 25k steps): behind at every step, by 0.005 to 0.030. The best
-  checkpoint is 0.019 lower (0.4878 against 0.5070, both at 15k). Crop by crop the two are level: the mean
-  difference per crop is between -0.007 and +0.003.
-- **The 50k checkpoints** do not change that. Their best checkpoints are 0.5115 for lmd_ssl_v2 (0.5070 at 25k,
-  0.4878 at 100k) and 0.5002 for lmd_ssl_v3 (0.5003 at 25k, 0.5178 at 250k).
-- The six best checkpoints lie within 0.030 of each other (0.4878 to 0.5178), which a second seed can move. So
-  these runs do not show that the longer pretraining raises the score. The lmd_ssl_v3 lead at 10k is the one
-  difference that most crops share.
+- **At 10k, crop by crop:** the 250k run of lmd_ssl_v3 scores higher than its 25k run on 31 of the 45 crops, lower
+  on 7 and the same on 7.
 - Seven of the 45 crops hold only extracellular space. From 10k on every run scores 1.0 on all seven, except
   `1a_base_50k` at 25k on one of them.
 
-The plot of the 25k and last-checkpoint runs is `probes/v2_test_curves_20261204/v2_test_curves.png` in the
-experiment's folder on /nrs.
+Two plots are in the experiment's folder on /nrs: `probes/v2_test_curves_20261204/v2_test_curves.png` (the 25k and
+last-checkpoint runs against the fine-tuning step) and
+`probes/v2_best_by_pretraining_steps_20261206/v2_best_by_pretraining_steps.png` (each run's best checkpoint
+against the encoder's pretraining steps).
 
 On the few-shot task's 193 test crops (scored on 2026-12-03):
 
@@ -240,13 +255,16 @@ Compared with `lmd_ssl_v2_cellmap`:
   stores; the 16-bit stores keep theirs.
 - `<config>.toml`: one run each.
 - `submit.sh <config>`: a 20-step smoke run, then the run on one node (`QUEUE=gpu_h200` for an H200 node; the
-  default is `gpu_b300`). The run reads copies of its configs, frozen at its first submission.
+  default is `gpu_b300`). The run reads copies of its configs, frozen at its first submission. It asks for 1 slot
+  per GPU on H200 nodes and 2 on B300 nodes (`SLOTS_PER_GPU`). On H200 a run keeps its 96-slot pace at 8 slots
+  (measured 2026-12-06); fewer than 12 per GPU is not measured on B300 yet.
 - `score.sh <config> --steps 5000,...`: one prediction job per checkpoint and a scoring job after it. The run's
   data config picks the task. Without `BOARD` the records go to mia-evals' leaderboard, with the scored copies
   its views show; `BOARD=<folder>` sends them to a board outside it. `--score-only` scores predictions that
   exist. `--task <task>` scores a run's predictions on another task's test crops (only with `BOARD`).
   `PREDICT_PARTS=<n>` predicts each checkpoint with n jobs; `predict_part.py` gives each job its share of the
-  crops, balanced by tiles.
+  crops, balanced by tiles. A prediction job asks for 4 slots (`PREDICT_SLOTS`): it uses one core and peaks at
+  141 GiB, and a slot brings 40 GiB.
 
 Job logs, runs, predictions, the experiment's board (`eval/board/`) and probes are in
 `/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3_cellmap/`.

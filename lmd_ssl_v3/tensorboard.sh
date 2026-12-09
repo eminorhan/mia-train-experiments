@@ -8,7 +8,8 @@
 # the newest run directory of that arm, under `tensorboard/` in this experiment's /nrs directory. An arm that
 # starts while TensorBoard is up appears once the links are rebuilt: run `--list` in another terminal.
 #
-# THE ARMS (all: SimMIM, patch 8, from LVD-1689M, global batch 32, 250k steps; DINOv3 ViT-L except 1k)
+# THE ARMS (all: patch 8, 250k steps, global batch 32 except 1p. 1a to 1k: SimMIM from LVD-1689M, DINOv3 ViT-L
+# except 1k)
 #   1a_base          the default v3 data config: 8 nm, 256^3 crops, size exponent 0.4
 #   1b_em            EM volumes only
 #   1c_exm           ExM volumes only
@@ -20,13 +21,19 @@
 #   1i_swe0.2        size exponent 0.2
 #   1j_swe0.8        size exponent 0.8
 #   1k_vithplus      DINOv3 ViT-H+ in place of the ViT-L, on four nodes with one crop per rank
+#   1l_mae           MAE on a plain ViT-L from scratch, 256^3 crops (its loss is a squared error)
+#   1m_mae_p384      the same on 384^3 crops
+#   1n_p384_slide16_g4           1f with sliding-window attention (16 tokens) and four global blocks
+#   1o_p384_slide16_g4_scratch   1n from scratch
+#   1p_mae_b64       1l with 8 crops per rank: global batch 64, so twice the crops in the same 250k steps
 #
 # WHAT TO READ
 #   train/loss, val/loss   Masked L1. Not comparable between arms (each draws its own crops) or with lmd_ssl_v2
 #                          (v2 divided 8-bit volumes by 255; v3 windows every volume at p0.1-p99.9, clipped).
 #   grad_norm              About 1 at step 1k, under 0.3 from 2k, under 0.1 after 5k in lmd_ssl_v2's 1a_b32.
 #   samples_per_s          About 16 for the one-node arms (2.0 s per step), about 6.4 for 1f (4.98 s per step).
-#   data_wait_frac         Near 0, with a short spike every 31,250 steps: the loader restarts at an epoch's end.
+#   data_wait_frac         Near 0, with a short spike every 31,250 steps (15,625 in 1p): the loader restarts at
+#                          an epoch's end. Expect more in 1l and 1p: the loaders set their pace (benchmark 12-08).
 #   lr                     3e-4 at step 5k, then linear to 3e-7 at 250k. Validation every 10k steps.
 set -euo pipefail
 
@@ -35,7 +42,7 @@ RUNS=$EXP/runs
 VIEW=$EXP/tensorboard
 VENV=/groups/scicompsoft/home/orhane/myvenv
 ARMS=(1a_base 1b_em 1c_exm 1d_res_4to16nm 1e_native 1f_p384 1g_data10pct 1h_data1pct 1i_swe0.2 1j_swe0.8
-      1k_vithplus)
+      1k_vithplus 1l_mae 1m_mae_p384 1n_p384_slide16_g4 1o_p384_slide16_g4_scratch 1p_mae_b64)
 
 PORT=6006 LIST=0
 for arg in "$@"; do
@@ -62,7 +69,7 @@ STAMP="[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]"
 for arm in "${ARMS[@]}"; do
   dir=$(ls -dt "$RUNS"/lmd3__"$arm"_${STAMP}/ 2>/dev/null | head -1 || true)
   if [[ -n "$dir" && -d "${dir%/}/tensorboard" ]]; then
-    ln -sfn "${dir%/}/tensorboard" "$VIEW/$arm"; printf '  %-16s -> %s\n' "$arm" "$(basename "${dir%/}")"
+    ln -sfn "${dir%/}/tensorboard" "$VIEW/$arm"; printf '  %-28s -> %s\n' "$arm" "$(basename "${dir%/}")"
   else
     missing+=("$arm")
   fi

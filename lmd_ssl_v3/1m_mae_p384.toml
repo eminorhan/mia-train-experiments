@@ -1,0 +1,65 @@
+# lmd_ssl_v3 arm 1m, MAE on larger inputs: arm 1l (1l_mae.toml) on 384^3 crops. One B300 node, batch 4 per rank
+# (global batch 32). Differs from 1l in: img_size and the data config.
+experiment_name = "lmd3__1m_mae_p384"
+
+[model]
+name = "vit3d"
+img_size = [384, 384, 384]   # 48^3 = 110,592 tokens at patch 8; the encoder sees 11,072 of them
+patch_size = [8, 8, 8]       # 64 nm tokens at 8 nm
+in_channels = 1
+embed_dim = 1024             # ViT-L
+depth = 24
+num_heads = 8                # 128 channels per head: attention over all tokens runs 1.35x faster (benchmark 12-08)
+mlp_ratio = 4.0
+attention_backend = "sdpa"   # `[trainer].compile` needs torch SDPA
+attn_max_score = 1e5
+
+[algorithm]
+name = "mae"
+mask_ratio = 0.9
+mask_granularity = 4         # in patches: 32-voxel masked blocks
+decoder_embed_dim = 512
+decoder_depth = 4
+decoder_num_heads = 4        # 128 channels per head: at 384^3, 1.58 s per step against 1.96 with 8 x 64
+norm_pix_loss = false        # squared error on the raw voxels
+
+[data]
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3/data_configs/ext_no-flyliconn-dual_8nm_p384_swe0.4_min1e8_up8_census20261116_miao0.5.yaml"
+samples_per_epoch = 1000000
+defer_image_ops = true
+
+[val_data]
+# Fresh random crops from the same corpus: a progress readout, not a held-out set.
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3/data_configs/ext_no-flyliconn-dual_8nm_p384_swe0.4_min1e8_up8_census20261116_miao0.5.yaml"
+samples_per_epoch = 128
+defer_image_ops = true
+
+[trainer]
+max_steps = 250000
+batch_size = 4            # per rank; x 8 ranks -> global batch 32
+lr = 0.0003
+warmup_steps = 5000
+min_lr_ratio = 0.001
+weight_decay = 0.05
+grad_clip_norm = 1.0
+layerwise_lr_decay = 1.0
+patch_embed_lr_mult = 1.0
+lr_schedule = "linear"
+precision = "bf16"
+compile = true            # needs TORCHINDUCTOR_LAYOUT_OPTIMIZATION=0 in the job
+activation_checkpointing = false
+log_every = 1000
+val_every = 10000
+checkpoint_every = 25000
+num_workers = 8
+seed = 0
+
+[parallelism]
+dp_replicate = 1
+dp_shard = 8              # one B300 node
+tp = 1
+
+[augment]
+rotate = "inplane"        # geometric only: the target is the input
