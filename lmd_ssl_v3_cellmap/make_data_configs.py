@@ -21,6 +21,11 @@ and predict_native_task_v1.yaml instead: that experiment's volumes, boxes and we
 encoder fine-tuned on them compares with that experiment's rows. `cellmap_organelle_semantic_fewshot_v1`, its
 few-shot companion, gives the `_task_fewshot_v1` files the same way.
 
+`WINDOW=384` in the environment writes the same two files for 384^3 training and prediction windows, under names
+ending in `_p384` (train_native_p384.yaml, predict_native_p384.yaml): for a fine-tune on the input size of a
+384^3 pretraining run. miao then refuses the fit crops it cannot centre a 384^3 window on, and the prediction boxes
+grow to the crop plus 192 voxels each side. The comparison with lmd_ssl_v2_cellmap is skipped (256^3 only).
+
 `--no-window` writes the same files with no intensity window on the 8-bit stores, under names ending in
 `_nowindow`: for an lmd_ssl_v2 encoder, which pretrained on its 8-bit CellMap volumes as values / 255. A 16-bit
 store keeps its window, since it cannot be read without one (seven fit-only datasets of version 2).
@@ -66,7 +71,10 @@ CELLMAP = Path("/nrs/cellmap/data")
 # CellMap's class table: the copy every lmd store of the first 22 datasets carries (the newer stores carry none).
 CLASSES_CSV = Path(LMD) / "em-mouse-CellMap-jrc-mus-liver/crop-001_fullvol_tissuecrop.zarr/classes.csv"
 CLASSES_SHA256 = "61fea48f0278f95281b752855b46d69ec367b1c367df24d979e0c16608c01958"
-WINDOW = 256
+# The training and prediction window in voxels. 256 unless WINDOW is set in the environment: WINDOW=384 writes
+# the same two files for 384^3 inputs, under names ending in _p384.
+WINDOW = int(os.environ.get("WINDOW", "256"))
+SIZE = "" if WINDOW == 256 else f"_p{WINDOW}"
 PARTIAL_WEIGHT = 0.25
 
 sys.path.insert(0, str(MIA_EVALS / "src"))
@@ -457,7 +465,7 @@ def main() -> None:
     previous = task in V2_SIZE
     # --no-window: the files for an lmd_ssl_v2 encoder, which pretrained on 8-bit volumes without a window.
     no_window = "--no-window" in flags
-    suffix = SUFFIX[task] + (NO_WINDOW if no_window else "")
+    suffix = SUFFIX[task] + SIZE + (NO_WINDOW if no_window else "")
     train_file, predict_file = (OUT / f"{part}_native{suffix}.yaml" for part in ("train", "predict"))
     evals_commit = git_commit(MIA_EVALS)
     print(f"[make_data_configs] miao {miao.__file__}\n"
@@ -532,7 +540,10 @@ lmd_ssl_v3/data_configs/{WINDOWS_FROM.name}: the full
 volume's where the corpus holds that ({used.get('full volume', 0)} crops), else the lmd store's
 ({used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}). lmd_ssl_v2_cellmap read these volumes without a window (8-bit values / 255).""")
     write_yaml(train_file, header, "lcxyz", volumes)
-    compare_with_v2("train", volumes, previous, size)
+    if WINDOW == 256:      # lmd_ssl_v2_cellmap's configs are for 256^3 windows: another window refuses other crops
+        compare_with_v2("train", volumes, previous, size)
+    else:
+        print(f"[v2] train: not compared with lmd_ssl_v2_cellmap (its configs are for 256^3 windows, these for {WINDOW}^3)")
 
     windows.used.clear()
     test = split["test"]
@@ -567,7 +578,10 @@ the store's labels.
 """ + (unwindowed if no_window else f"""normalize_min / normalize_max: as in {train_file.name} (the full volume's window for
 {used.get('full volume', 0)} crops, the lmd store's for {used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}).""")
     write_yaml(predict_file, header, "lczyx", pred)
-    compare_with_v2("predict", pred, previous, size)
+    if WINDOW == 256:      # a box is its crop plus half a window: another window gives other boxes
+        compare_with_v2("predict", pred, previous, size)
+    else:
+        print(f"[v2] predict: not compared with lmd_ssl_v2_cellmap (its boxes are for 256^3 windows, these for {WINDOW}^3)")
     intensity_check(pred)
     sample_check(volumes, described)
     print()

@@ -282,6 +282,8 @@ last column links each run's training config.
   of 64. The step count stays at 250,000, so this run sees 16 million crops where every other run sees 8
   million. At 4 crops per GPU the MAE run needs about 30 GiB of a GPU's 268 GiB (benchmark of 2026-12-08), which
   leaves room for 8. The run shows what doubling the batch buys, before we consider it for the 384³ MAE run.
+  Stopped on 2026-12-09 at step 45,000, with one checkpoint (step 25,000): up to there its validation loss was
+  at the level of the MAE run's (0.013 to 0.016 against 0.014 to 0.016).
 - **Sliding-window attention.** In 20 of the 24 blocks a token attends to a window of at least 16³ tokens
   (128³ voxels) centered on it. Blocks 5, 11, 17 and 23 keep full global attention. In a benchmark on B300
   GPUs a training step took 1.57 s, against 4.84 s with global attention in every block (`p384_slide16_g4` in

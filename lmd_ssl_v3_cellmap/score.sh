@@ -19,6 +19,7 @@
 #
 # The arm's training data config picks the task and the prediction boxes:
 #   data_configs/train_native[_nowindow].yaml       cellmap_organelle_semantic_v2, predict_native[_nowindow].yaml
+#   data_configs/train_native_p384.yaml     the same task with 384^3 windows, predict_native_p384.yaml
 #   data_configs/train_native_task_v1.yaml  cellmap_organelle_semantic_v1, data_configs/predict_native_task_v1.yaml
 #   data_configs/train_native_task_fewshot_v1[_nowindow].yaml
 #                                           cellmap_organelle_semantic_fewshot_v1, predict_native_<the same ending>
@@ -101,7 +102,7 @@ else
 fi
 TRAIN=$(grep -o 'train_native[a-z0-9_]*\.yaml' "$cfg" | head -1 || true)
 case $TRAIN in
-  train_native.yaml | train_native_nowindow.yaml) TASK=cellmap_organelle_semantic_v2 ;;
+  train_native.yaml | train_native_nowindow.yaml | train_native_p384.yaml) TASK=cellmap_organelle_semantic_v2 ;;
   train_native_task_v1.yaml) TASK=cellmap_organelle_semantic_v1 ;;
   train_native_task_fewshot_v1.yaml | train_native_task_fewshot_v1_nowindow.yaml)
     TASK=cellmap_organelle_semantic_fewshot_v1 ;;
