@@ -1,4 +1,4 @@
-# MuViT2 encoder pretrained on the `lmd_ssl_v3` corpus and fine-tuned on CellMap v2
+# MuViT2 encoder pretrained on the `lmd_ssl_v3` corpus and finetuned on CellMap v2
 
 A worked example of mia-train's `muvit2` model, start to finish: pretrain it with masked autoencoding on the
 [`lmd_ssl_v3`](../lmd_ssl_v3/) corpus, fine-tune it on the fit volumes of mia-evals' task
