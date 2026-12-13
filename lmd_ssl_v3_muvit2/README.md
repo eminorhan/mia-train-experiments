@@ -6,7 +6,7 @@ A worked example of mia-train's `muvit2` model, start to finish: pretrain it wit
 schedule of lmd_ssl_v3's arm `1l` (a plain ViT-L pretrained with MAE), so the two can be compared.
 
 **Status on 2026-12-13:** the configs and scripts are written and tested at smoke size, on one GPU and on a full
-B300 node (see "Smoke test"). No run has started.
+B300 node (see "Smoke test"). No production run has started.
 
 ## MuViT2
 

@@ -73,6 +73,7 @@ only. Since 2026-11-26 lmd-configs (46fe95a), mia-train (4b8dcca), mia-evals (9d
 - [`lmd_ssl_v2/`](lmd_ssl_v2/): does SimMIM on the 2026-10-15 lmd corpus beat the LVD checkpoint for affinity prediction, and do LSDs or a SAM model help?
 - [`lmd_ssl_v2_cellmap/`](lmd_ssl_v2_cellmap/): which lmd_ssl_v2 encoder transfers best to CellMap organelle semantic segmentation?
 - [`lmd_ssl_v3/`](lmd_ssl_v3/): can a larger, more diverse, and higher-quality pretraining dataset improve downstream evaluation results?
+- [`lmd_ssl_v3_muvit2/`](lmd_ssl_v3_muvit2/): a worked example with the MuViT2 encoder, end-to-end: pretrained on the `lmd_ssl_v3` corpus and finetuned on CellMap v2.
 - [`lora_vs_fullft/`](lora_vs_fullft/): can a 3.4%-trainable fine-tune match a full one on NISB?
 - [`lsd_aux_v1/`](lsd_aux_v1/): do local shape descriptors help the affinity head?
 - [`mixed_local_cloud_data_reads/`](mixed_local_cloud_data_reads/): can a training run read some of its volumes straight from a public bucket?
