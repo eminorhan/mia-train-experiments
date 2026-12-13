@@ -26,6 +26,11 @@ ending in `_p384` (train_native_p384.yaml, predict_native_p384.yaml): for a fine
 384^3 pretraining run. miao then refuses the fit crops it cannot centre a 384^3 window on, and the prediction boxes
 grow to the crop plus 192 voxels each side. The comparison with lmd_ssl_v2_cellmap is skipped (256^3 only).
 
+`LABEL_GRID=1` in the environment writes the two files with every crop whose labels are finer than its raw read
+at the label array's voxel size, under names ending in `_labelgrid`: miao upsamples the raw and reads the labels at
+their finest level, so a model trains and predicts on the label grid. The crops are those of the raw-grid files;
+a prediction box is still the crop plus half a window, now half as many raw voxels.
+
 `--no-window` writes the same files with no intensity window on the 8-bit stores, under names ending in
 `_nowindow`: for an lmd_ssl_v2 encoder, which pretrained on its 8-bit CellMap volumes as values / 255. A 16-bit
 store keeps its window, since it cannot be read without one (seven fit-only datasets of version 2).
@@ -75,6 +80,11 @@ CLASSES_SHA256 = "61fea48f0278f95281b752855b46d69ec367b1c367df24d979e0c16608c019
 # the same two files for 384^3 inputs, under names ending in _p384.
 WINDOW = int(os.environ.get("WINDOW", "256"))
 SIZE = "" if WINDOW == 256 else f"_p{WINDOW}"
+# LABEL_GRID=1 asks miao for each crop at its label array's voxel size where that is finer than the raw's: the raw
+# is upsampled and the model predicts on the label grid. Files end in _labelgrid.
+LABEL_GRID = os.environ.get("LABEL_GRID", "") == "1"
+GRID = "_labelgrid" if LABEL_GRID else ""
+AT_LABEL_GRID: dict[str, list[float]] = {}           # entry name -> the label voxel size it is read at (zyx)
 PARTIAL_WEIGHT = 0.25
 
 sys.path.insert(0, str(MIA_EVALS / "src"))
@@ -214,19 +224,19 @@ class Windows:
 
 # ----------------------------------------------------------------------------------------------------- miao
 
-def miao_config(volumes: list[dict], output_axes: str):
+def miao_config(volumes: list[dict], output_axes: str, window: int = WINDOW):
     from miao.config import MiaoConfig
 
     return MiaoConfig(volumes=volumes, resolutions=[[8.0, 8.0, 8.0]], output_axes=output_axes,
-                      patch_size=[WINDOW] * 3)
+                      patch_size=[window] * 3)
 
 
-def resolved(volume: dict, output_axes: str):
+def resolved(volume: dict, output_axes: str, window: int = WINDOW):
     """miao's resolved entry for one volume (its levels, read shapes, offsets), or the error refusing it."""
     from miao.dataset import VolumeDataset
 
     try:
-        return VolumeDataset(miao_config([volume], output_axes))._volumes[0]
+        return VolumeDataset(miao_config([volume], output_axes, window))._volumes[0]
     except ValueError as error:
         return str(error).splitlines()[0]
 
@@ -234,6 +244,29 @@ def resolved(volume: dict, output_axes: str):
 def xyz(values: list) -> list:
     """A zyx triple (mia-evals' task YAMLs) in the training YAML's xyz order."""
     return list(reversed(values))
+
+
+def label_voxel(name: str, info) -> list[float] | None:
+    """The label array's finest voxel size (zyx) where it is finer than the raw's on every axis, else None.
+    `info` is the volume resolved with its label_key."""
+    assert info.img_spatial_axes == "zyx" and info.lbl_spatial_axes == "zyx", name
+    raw = np.asarray(info.img_level_voxels[0], float)
+    levels = info.lbl_level_voxels
+    finest = np.asarray(levels[min(levels, key=lambda lvl: float(np.prod(levels[lvl])))], float)
+    return [float(v) for v in finest] if np.all(finest < raw - 1e-9) else None
+
+
+def at_label_grid(name: str, entry: dict, fine: list[float], output_axes: str):
+    """Resolve `entry` at the label voxel size `fine`: miao must read the raw's level 0 (and upsample it) and, with
+    a label_key, the label level that has exactly that voxel size."""
+    info = resolved(entry, output_axes)
+    assert not isinstance(info, str), f"{name} at its label grid: {info}"
+    assert info.scales.chosen_levels[0] == 0, f"{name}: image level {info.scales.chosen_levels[0]} at the label grid"
+    if info.scales.label_chosen_levels is not None:
+        level = info.scales.label_chosen_levels[0]
+        assert np.allclose(info.lbl_level_voxels[level], fine), f"{name}: label level {level} is not the finest"
+    AT_LABEL_GRID[name] = fine
+    return info
 
 
 # ----------------------------------------------------------------------------------------------------- training
@@ -257,6 +290,10 @@ def training_volumes(fit: list[dict], described: dict[str, dict], windows: Windo
             continue
         level = info.scales.chosen_levels[0]     # the override must reach miao as the raw's own voxel size
         assert level == 0 and np.allclose(info.img_level_voxels[level], v["resolutions"][0]), v["name"]
+        fine = label_voxel(v["name"], info) if LABEL_GRID else None
+        if fine is not None:                     # same crops as at the raw grid: refusals were decided above
+            entry["resolutions"] = [xyz(fine)]
+            info = at_label_grid(v["name"], entry, fine, "lcxyz")
         volumes.append(entry)
         if no_window and eight_bit(info):
             plain.add(v["name"])
@@ -337,6 +374,14 @@ def prediction_volumes(test: list[dict], windows: Windows, no_window: bool = Fal
         info = resolved(entry, "lczyx")
         assert not isinstance(info, str), f"{v['name']}: {info}"
         assert info.img_spatial_axes == "zyx", v["name"]
+        if LABEL_GRID:      # the written entry has no label_key: resolve one that has it, for its label levels
+            # only (an 8-voxel window: a full window need not fit inside a test crop's labels)
+            labelled = resolved({**entry, "label_key": v["label_key"]}, "lczyx", window=8)
+            assert not isinstance(labelled, str), f"{v['name']}: {labelled}"
+            fine = label_voxel(v["name"], labelled)
+            if fine is not None:
+                entry["resolutions"] = [fine]
+                info = at_label_grid(v["name"], entry, fine, "lczyx")
         entry["bounding_box"] = prediction_box(v["bounding_box"], info)
         if not (no_window and eight_bit(info)):
             entry["normalize_min"], entry["normalize_max"] = windows.of(v)
@@ -344,6 +389,27 @@ def prediction_volumes(test: list[dict], windows: Windows, no_window: bool = Fal
               f"{check_coverage(entry, v['bounding_box'])}")
         volumes.append(entry)
     return volumes
+
+
+def grid_ratio(name: str, split: list[dict]) -> str:
+    """Raw voxel over label voxel of a label-grid entry, per axis (zyx), e.g. '2x2x2'."""
+    raw = next(v for v in split if v["name"] == name)["resolutions"][0]
+    return "x".join(f"{r / f:g}" for r, f in zip(raw, AT_LABEL_GRID[name], strict=True))
+
+
+def blockiness(label: np.ndarray) -> float:
+    """The largest share, over the eight 2-voxel alignments, of 2^3 blocks that hold one value: 1.0 for labels
+    repeated from a grid twice as coarse, lower for labels painted at this grid."""
+    vol = np.asarray(label).reshape(label.shape[-3:])
+    best = 0.0
+    for dz in (0, 1):
+        for dy in (0, 1):
+            for dx in (0, 1):
+                part = vol[dz:, dy:, dx:]
+                n = [side // 2 * 2 for side in part.shape]
+                blocks = part[:n[0], :n[1], :n[2]].reshape(n[0] // 2, 2, n[1] // 2, 2, n[2] // 2, 2)
+                best = max(best, float((blocks.max(axis=(1, 3, 5)) == blocks.min(axis=(1, 3, 5))).mean()))
+    return best
 
 
 # ----------------------------------------------------------------------------------------------------- writing
@@ -429,14 +495,17 @@ def sample_check(volumes: list[dict], described: dict[str, dict]) -> None:
         rows.append((entry["name"], described[entry["name"]]["kind"], "lmd" if entry["path"].startswith(LMD) else "CellMap",
                      entry.get("normalize_min", 0), entry.get("normalize_max", 255), float(image.min()), float(image.max()),
                      float(image.mean()), float(image.std()), float(inside.mean()), float((label > 0).mean()),
-                     sorted(int(i) for i in np.unique(label[inside]))[:12]))
+                     sorted(int(i) for i in np.unique(label[inside]))[:12], blockiness(label),
+                     entry["name"] in AT_LABEL_GRID))
     print(f"\n== one training window per dataset, store and kind of crop ({len(rows)}), as miao delivers it")
     print(f"   {'crop':48s} {'kind':38s} read from  window            image min / max / mean / std     "
-          f"in crop  labelled  ids (first 12)")
-    for name, kind, where, lo, hi, vmin, vmax, mean, std, inside, labelled, ids in rows:
+          f"in crop  labelled  uniform 2^3 blocks  ids (first 12)")
+    for name, kind, where, lo, hi, vmin, vmax, mean, std, inside, labelled, ids, blocks, fine in rows:
         print(f"   {name:48s} {kind:38s} {where:8s}  [{lo:6.0f}, {hi:6.0f}]  {vmin:.3f} / {vmax:.3f} / {mean:.3f} / "
-              f"{std:.3f}   {inside:6.1%}  {labelled:7.1%}  {ids}")
+              f"{std:.3f}   {inside:6.1%}  {labelled:7.1%}  {blocks:8.4f}{' fine' if fine else '     '}     {ids}")
         assert 0.0 <= vmin and vmax <= 1.0 and std > 0, f"{name}: image outside [0, 1] or flat"
+        # A label-grid window with more than one id must not be a coarser labelling repeated 2x.
+        assert not (fine and len(ids) > 1 and blocks >= 1.0), f"{name}: labels at the label grid are 2^3 blocks"
 
 
 def load_written(path: Path, expected: int) -> None:
@@ -465,7 +534,7 @@ def main() -> None:
     previous = task in V2_SIZE
     # --no-window: the files for an lmd_ssl_v2 encoder, which pretrained on 8-bit volumes without a window.
     no_window = "--no-window" in flags
-    suffix = SUFFIX[task] + SIZE + (NO_WINDOW if no_window else "")
+    suffix = SUFFIX[task] + SIZE + GRID + (NO_WINDOW if no_window else "")
     train_file, predict_file = (OUT / f"{part}_native{suffix}.yaml" for part in ("train", "predict"))
     evals_commit = git_commit(MIA_EVALS)
     print(f"[make_data_configs] miao {miao.__file__}\n"
@@ -539,11 +608,18 @@ weight: a crop without a part-level voxel (whole-organelle ids only) weighs {PAR
 lmd_ssl_v3/data_configs/{WINDOWS_FROM.name}: the full
 volume's where the corpus holds that ({used.get('full volume', 0)} crops), else the lmd store's
 ({used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}). lmd_ssl_v2_cellmap read these volumes without a window (8-bit values / 255).""")
+    fine = [v["name"] for v in volumes if v["name"] in AT_LABEL_GRID]
+    if LABEL_GRID:
+        print(f"   label grid: {len(fine)} of {len(volumes)} entries are read at their label voxel size; ratios "
+              f"{dict(Counter(grid_ratio(n, fit) for n in fine))}")
+        header += f"""
+Label grid: {len(fine)} of the {len(volumes)} entries ask for their label array's voxel size, finer than the raw's: miao
+upsamples the raw and reads the labels at their finest level. The others keep the raw's voxel size."""
     write_yaml(train_file, header, "lcxyz", volumes)
-    if WINDOW == 256:      # lmd_ssl_v2_cellmap's configs are for 256^3 windows: another window refuses other crops
+    if WINDOW == 256 and not LABEL_GRID:   # lmd_ssl_v2_cellmap's configs are 256^3 windows on the raw grid
         compare_with_v2("train", volumes, previous, size)
     else:
-        print(f"[v2] train: not compared with lmd_ssl_v2_cellmap (its configs are for 256^3 windows, these for {WINDOW}^3)")
+        print(f"[v2] train: not compared with lmd_ssl_v2_cellmap (its configs are 256^3 windows on the raw grid)")
 
     windows.used.clear()
     test = split["test"]
@@ -577,11 +653,18 @@ image faces, so the lattice covers every crop voxel. No label_key: predict with 
 the store's labels.
 """ + (unwindowed if no_window else f"""normalize_min / normalize_max: as in {train_file.name} (the full volume's window for
 {used.get('full volume', 0)} crops, the lmd store's for {used.get('lmd store', 0) + used.get('lmd store of the dataset', 0)}).""")
+    fine = [v["name"] for v in pred if v["name"] in AT_LABEL_GRID]
+    if LABEL_GRID:
+        print(f"   label grid: {len(fine)} of {len(pred)} crops are predicted at their label voxel size; ratios "
+              f"{dict(Counter(grid_ratio(n, test) for n in fine))}")
+        header += f"""
+Label grid: {len(fine)} of the {len(pred)} crops are predicted at their label array's voxel size (the raw upsampled), so
+the artifact is on the grid the scorer reads. A box holds half as many raw voxels of context per side there."""
     write_yaml(predict_file, header, "lczyx", pred)
-    if WINDOW == 256:      # a box is its crop plus half a window: another window gives other boxes
+    if WINDOW == 256 and not LABEL_GRID:   # a box is its crop plus half a window of raw voxels
         compare_with_v2("predict", pred, previous, size)
     else:
-        print(f"[v2] predict: not compared with lmd_ssl_v2_cellmap (its boxes are for 256^3 windows, these for {WINDOW}^3)")
+        print(f"[v2] predict: not compared with lmd_ssl_v2_cellmap (its boxes are 256^3 windows on the raw grid)")
     intensity_check(pred)
     sample_check(volumes, described)
     print()

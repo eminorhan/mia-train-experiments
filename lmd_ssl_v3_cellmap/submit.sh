@@ -7,6 +7,7 @@
 #   bash lmd_ssl_v3_cellmap/submit.sh --no-smoke 1a_base_250k    # real run only; resubmitting after a wall-time
 #                                                                # kill continues via --resume
 #   QUEUE=gpu_h200 bash lmd_ssl_v3_cellmap/submit.sh 1a_base_250k   # on an H200 node instead of a B300 node
+#   HOSTS=i03u22 bash lmd_ssl_v3_cellmap/submit.sh 1a_base_250k     # on that node only
 #
 # lmd_ssl_v3/submit.sh for one-node runs, with this experiment's paths, job names, pins (mia-train, miao) and wall
 # time. As there:
@@ -41,6 +42,7 @@ QUEUE=${QUEUE:-gpu_b300}
 # this recipe kept 18 to 19 threads busy at 96 slots; fewer slots are not measured there yet.
 if [[ $QUEUE == gpu_h200 ]]; then SLOTS_PER_GPU=${SLOTS_PER_GPU:-1}; else SLOTS_PER_GPU=${SLOTS_PER_GPU:-2}; fi
 SMOKE_GPUS=${SMOKE_GPUS:-1}         # the smoke's GPUs; its derived config gets dp_shard = SMOKE_GPUS
+HOSTS=${HOSTS:-}                    # the node(s) the jobs may run on (bsub -m), to keep a run off a node; empty = any
 # The miao the job imports: a read-only copy of one commit of our fork (github.com/eminorhan/miao), first on
 # PYTHONPATH; the job stops unless it is the miao imported. c53052d = miao 0.5.0.
 MIAO_SRC=${MIAO_SRC:-/nrs/scicompsoft/orhane/probes/miao-pinned/c53052d/src}
@@ -142,6 +144,7 @@ submit () {
   local args=(-P "$PROJECT" -q "$QUEUE" -gpu "num=$procs" -n "$((SLOTS_PER_GPU * procs))" -W "$wall" -r
               -J "lmd3cm_$tag" -cwd "$MIA_TRAIN" -o "$logdir/lmd3cm_${tag}_%J.log" -e "$logdir/lmd3cm_${tag}_%J.err")
   [[ -n "$dep" && "$dep" != DRYRUN ]] && args+=(-w "done($dep)")
+  [[ -n "$HOSTS" ]] && args+=(-m "$HOSTS")
   if [[ $DRY -eq 1 ]]; then
     { printf 'bsub'; printf ' %q' "${args[@]}"; printf ' %q\n' "bash '$cmd'"; } >&2; echo DRYRUN
   else

@@ -1,0 +1,73 @@
+# lmd_ssl_v3_muvit2, pretraining: masked autoencoding with the muvit2 encoder, from scratch, on the lmd_ssl_v3
+# corpus. A sample is two 64^3 windows around one point, at 8 nm and at 32 nm: 512 + 512 tokens at patch 8.
+# The encoder is the size of lmd_ssl_v3's arm 1l (plain ViT-L, 8 heads of 128); steps and schedule are 1l's too.
+# Masking is the Weigert lab's: 75% of all tokens, single patches, the visible ones split at random between
+# the levels. One B300 node, batch 32 per rank (256 crops per step).
+experiment_name = "lmd3mv2__pretrain"
+
+[model]
+name = "muvit2"
+voxel_sizes = [[8, 8, 8], [32, 32, 32]]   # nm per level, x y z: what the data config's `resolutions` deliver
+patch_size = 8                # 64 nm tokens at 8 nm, 256 nm tokens at 32 nm
+in_chans = 1
+embed_dim = 1024              # ViT-L, as 1l
+depth = 24
+num_heads = 8                 # 128 channels per head, as 1l
+ff_mult = 4
+spatial_axes = "xyz"          # the data config's output_axes are lcxyz
+rotary_lambda_min = 128.0     # nm: twice the finest patch pitch (the Weigert lab's calibration rule)
+rotary_lambda_max = 7094.0    # nm: twice the diagonal of the 32 nm window
+
+[algorithm]
+name = "muvit2_mae"
+mask_ratio = 0.75
+mask_granularity = 1          # single patches
+level_split = "dirichlet"     # each sample draws how its visible patches split between the two levels
+dirichlet_alpha = 0.5
+decoder_embed_dim = 512       # 1l's decoder
+decoder_depth = 4
+decoder_num_heads = 4
+norm_pix_loss = false         # squared error on the raw voxels
+
+[data]
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3_muvit2/data_configs/pretrain_8nm_32nm_p64.yaml"
+samples_per_epoch = 8000000
+defer_image_ops = true
+
+[val_data]
+# Fresh random crops from the same corpus: a progress readout, not a held-out set.
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3_muvit2/data_configs/pretrain_8nm_32nm_p64.yaml"
+samples_per_epoch = 1024
+defer_image_ops = true
+
+[trainer]
+max_steps = 250000
+batch_size = 32           # per rank; x 8 ranks -> 256 crops per step
+lr = 0.0003
+warmup_steps = 5000
+min_lr_ratio = 0.001
+weight_decay = 0.05
+grad_clip_norm = 1.0
+layerwise_lr_decay = 1.0
+patch_embed_lr_mult = 1.0
+lr_schedule = "linear"
+precision = "bf16"
+compile = true            # needs TORCHINDUCTOR_LAYOUT_OPTIMIZATION=0 in the job
+activation_checkpointing = false
+log_every = 1000
+val_every = 10000
+checkpoint_every = 25000
+# Per rank. On a full B300 node 16 workers read 1,581 crops per second and no rank waits for data; 8 read 1,423
+# and 11 read 1,359, because a rank then sometimes waits.
+num_workers = 16
+seed = 0
+
+[parallelism]
+dp_replicate = 1
+dp_shard = 8              # one B300 node
+tp = 1
+
+[augment]
+rotate = "inplane"        # geometric only: the target is the input

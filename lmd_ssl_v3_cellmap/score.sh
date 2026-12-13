@@ -11,6 +11,7 @@
 #   PREDICT_QUEUE=gpu_b300 PREDICT_WALL=12:00 bash lmd_ssl_v3_cellmap/score.sh ...
 #   PREDICT_PARTS=12 bash lmd_ssl_v3_cellmap/score.sh ...        # 12 prediction jobs per checkpoint (see below)
 #   PREDICT_SLOTS=12 bash lmd_ssl_v3_cellmap/score.sh ...        # slots per prediction job; default 4 (160 GiB)
+#   PREDICT_BIG_PARTS="5 6" bash lmd_ssl_v3_cellmap/score.sh ... # those parts: 24 slots on 2 GPUs (960 GiB)
 #   SCORE_QUEUE=local bash lmd_ssl_v3_cellmap/score.sh ...       # the scorers' queue; default: LSF's choice (short)
 #   SCORE_AFTER="<job> ..." bash lmd_ssl_v3_cellmap/score.sh ... --score-only   # the scorer also waits for these jobs
 #   BOARD=$EXP/eval/board bash lmd_ssl_v3_cellmap/score.sh ...   # records into that board, not mia-evals' leaderboard
@@ -20,6 +21,8 @@
 # The arm's training data config picks the task and the prediction boxes:
 #   data_configs/train_native[_nowindow].yaml       cellmap_organelle_semantic_v2, predict_native[_nowindow].yaml
 #   data_configs/train_native_p384.yaml     the same task with 384^3 windows, predict_native_p384.yaml
+#   data_configs/train_native_labelgrid.yaml   the same task on each crop's label grid, predict_native_labelgrid.yaml
+#   data_configs/train_native_p384_labelgrid.yaml   both: 384^3 windows on the label grid, predict_native_p384_labelgrid.yaml
 #   data_configs/train_native_task_v1.yaml  cellmap_organelle_semantic_v1, data_configs/predict_native_task_v1.yaml
 #   data_configs/train_native_task_fewshot_v1[_nowindow].yaml
 #                                           cellmap_organelle_semantic_fewshot_v1, predict_native_<the same ending>
@@ -60,6 +63,11 @@ PARTS=${PREDICT_PARTS:-1}       # prediction jobs per checkpoint, each with its 
 # 141 GiB on these three tasks (the 75-class scores of a 768^3 crop), so 4 is the floor: 2 would be killed for
 # memory. Raise it for a queue with less memory per slot or a task with larger crops.
 PREDICT_SLOTS=${PREDICT_SLOTS:-4}
+# Parts whose crops need more host memory than that: they get PREDICT_BIG_SLOTS slots on PREDICT_BIG_GPUS GPUs
+# (a queue allows 12 slots per GPU, so more than 480 GiB takes a second GPU, which stays idle).
+PREDICT_BIG_PARTS=${PREDICT_BIG_PARTS:-}
+PREDICT_BIG_SLOTS=${PREDICT_BIG_SLOTS:-24}
+PREDICT_BIG_GPUS=${PREDICT_BIG_GPUS:-2}
 SCORE_QUEUE=${SCORE_QUEUE:-}    # empty = LSF picks (short). `local` when short dispatches nothing behind a backlog.
 SCORE_AFTER=${SCORE_AFTER:-}
 BOARD=${BOARD:-}                # a leaderboard root of its own; empty = mia-evals' leaderboard
@@ -102,7 +110,9 @@ else
 fi
 TRAIN=$(grep -o 'train_native[a-z0-9_]*\.yaml' "$cfg" | head -1 || true)
 case $TRAIN in
-  train_native.yaml | train_native_nowindow.yaml | train_native_p384.yaml) TASK=cellmap_organelle_semantic_v2 ;;
+  train_native.yaml | train_native_nowindow.yaml | train_native_p384.yaml | train_native_labelgrid.yaml \
+    | train_native_p384_labelgrid.yaml)
+    TASK=cellmap_organelle_semantic_v2 ;;
   train_native_task_v1.yaml) TASK=cellmap_organelle_semantic_v1 ;;
   train_native_task_fewshot_v1.yaml | train_native_task_fewshot_v1_nowindow.yaml)
     TASK=cellmap_organelle_semantic_fewshot_v1 ;;
@@ -174,7 +184,9 @@ $VENV/bin/python src/predict.py \$RUN --step $step --data-config $data --out $ar
 touch $mark
 $finish
 EOF
-      args=(-q "$PREDICT_QUEUE" -gpu "num=1" -n "$PREDICT_SLOTS" -W "$WALL")
+      slots=$PREDICT_SLOTS gpus=1
+      if [[ " $PREDICT_BIG_PARTS " == *" $part "* ]]; then slots=$PREDICT_BIG_SLOTS gpus=$PREDICT_BIG_GPUS; fi
+      args=(-q "$PREDICT_QUEUE" -gpu "num=$gpus" -n "$slots" -W "$WALL")
       [[ -n "$AFTER" && ! -d "$run/checkpoints/step_$step" ]] && args+=(-w "done($AFTER)")   # not saved yet
       pids="$pids $(submit "lmd3cm_p_${ARM}_$tag" "$JOBS/predict_$tag.sh" "${args[@]}")"
     done

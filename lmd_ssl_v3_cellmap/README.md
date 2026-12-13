@@ -5,17 +5,19 @@ The experiment fine-tunes lmd_ssl_v3 encoders with `semantic_seg` on the fit vol
 [`lmd_ssl_v2_cellmap`](../lmd_ssl_v2_cellmap/), which used version 1 of the task, and keeps what scored best
 there (its arm `3b_simmim_lvd_native_dice`): each dataset's native voxel size and a cross-entropy + Dice loss.
 
-**Status on 2026-12-09:** seventeen runs are fine-tuned and scored (see "Runs" and "Results"). Seven are on
-mia-evals' leaderboard: four on `cellmap_organelle_semantic_v2` (`1a_base_250k`, `1a_base_25k`,
-`1a_simmim_lvd_b32_100k`, `1a_simmim_lvd_b32_25k`; five checkpoints each), `1a_base_250k_task_v1` on
-`cellmap_organelle_semantic_v1` (five), and the two few-shot runs on `cellmap_organelle_semantic_fewshot_v1` (ten
-each). The ten runs added from 2026-12-05 on (`1a_base_50k` to `1a_base_225k`, `1a_simmim_lvd_b32_50k` and
-`1a_simmim_lvd_b32_75k`) are scored on the experiment's own board on /nrs only. So are the scores of
-`1a_base_250k` on version 1's test crops: a run fine-tuned on version 2's fit split is not an entry of version 1.
+**Status on 2026-12-12:** twenty-nine runs are fine-tuned and scored, and one more is training (see "Runs" and
+"Results"). Seven are on mia-evals' leaderboard: four on `cellmap_organelle_semantic_v2` (`1a_base_250k`,
+`1a_base_25k`, `1a_simmim_lvd_b32_100k`, `1a_simmim_lvd_b32_25k`; five checkpoints each), `1a_base_250k_task_v1`
+on `cellmap_organelle_semantic_v1` (five), and the two few-shot runs on `cellmap_organelle_semantic_fewshot_v1`
+(ten each). Every run added from 2026-12-05 on is scored on the experiment's own board on /nrs only: the ten
+further `1a_base` and `1a_simmim_lvd_b32` checkpoints, the eight other lmd_ssl_v3 arms, and the runs that change
+the recipe (384^3 windows, the label grid, the Dice weight). So are the scores of `1a_base_250k` on version 1's
+test crops: a run fine-tuned on version 2's fit split is not an entry of version 1.
 
 All ten pretraining checkpoints of lmd_ssl_v3's `1a_base` (every 25k steps to 250k) and all four of lmd_ssl_v2's
-`1a_simmim_lvd_b32` (to 100k) are fine-tuned on `cellmap_organelle_semantic_v2`. The `1a_base` runs at 125k to 225k
-were fine-tuned on B300 nodes, every other run on H200 nodes.
+`1a_simmim_lvd_b32` (to 100k) are fine-tuned on `cellmap_organelle_semantic_v2`. Of those fourteen runs, the
+`1a_base` runs at 125k to 225k were fine-tuned on B300 nodes and the others on H200 nodes. The runs added from
+2026-12-09 on were fine-tuned on B300 nodes, except `1a_base_250k_labelgrid` (an H200 node).
 
 ## Runs
 
@@ -86,6 +88,46 @@ That gives three models on the same 43 crops:
 The second against the first shows what the encoder adds, with the three differences named above. The third
 against the second shows what the larger fit split adds: those two runs differ only in the fit split and its
 weights.
+
+### Runs added from 2026-12-09 on
+
+All are fine-tuned on `cellmap_organelle_semantic_v2` and scored on its 45 test crops, with `1a_base_250k`'s
+recipe unless the table says otherwise. `1a_base_250k` is the run each is compared with.
+
+| Config | Encoder | Differs from `1a_base_250k` in |
+| --- | --- | --- |
+| `1b_em_250k` | lmd_ssl_v3 `1b_em` (EM only), step 250k | the encoder |
+| `1d_res_4to16nm_250k` | `1d_res_4to16nm` (pretraining resolution 4 to 16 nm), step 250k | the encoder |
+| `1e_native_250k` | `1e_native` (native voxel sizes), step 250k | the encoder |
+| `1g_data10pct_250k` | `1g_data10pct` (10% of the data), step 250k | the encoder |
+| `1i_swe02_250k`, `1j_swe08_250k` | `1i_swe02`, `1j_swe08` (size weighting 0.2 and 0.8), step 250k | the encoder |
+| `1k_vithplus_250k` | `1k_vithplus` (ViT-H+), step 250k | the encoder and its size: width 1280, 32 blocks, 20 heads, SwiGLU; the head reads blocks 10, 20 and 31 |
+| `1l_mae_250k` | `1l_mae` (MAE, plain ViT-L), step 250k | the encoder and its model class (`vit3d`) |
+| `1f_p384_250k_p384` | `1f_p384` (SimMIM on 384^3 crops), step 250k | the encoder; 384^3 training and prediction windows |
+| `1a_base_250k_labelgrid` | `1a_base`, step 250k | every crop is read at its label array's voxel size |
+| `1f_p384_250k_p384_labelgrid` | `1f_p384`, step 250k | both: 384^3 windows on the label grid (training until 2026-12-14) |
+| `1a_base_250k_dice4`, `1a_base_250k_dice9` | `1a_base`, step 250k | the Dice term weighted 4 and 9 instead of 1 |
+
+- **The arms** are lmd_ssl_v3's (its README defines them). Not fine-tuned: `1c` (ExM only), `1f` at 256^3, `1h`
+  and `1m` (still pretraining), `1n` and `1o` (not started), `1p` (stopped at 25k steps).
+- **`1l_mae_250k`** runs on mia-train d414a95, the first commit whose plain ViT feeds the UNETR head; training
+  and prediction both (`MIA_TRAIN=<pinned copy>`). The loss, the heads and `predict.py` are the same in a1812c2.
+- **384^3 windows** cost 7.1 s per step on a B300 node, 49 h for a run, against 4.8 h at 256^3. The start-up
+  operation count does not fit in memory at that size (`measure_mfu = false`).
+- **The label grid.** In 39 of the 45 test crops and 201 of the 328 fit volumes the labels are 2x2x2 finer than
+  the raw. Every other run trains on the label level at the raw voxel size and predicts one class per raw voxel;
+  mia-evals then gives each label voxel the class of the raw voxel that holds its center. A label-grid run asks
+  for each such crop at its label voxel size, so the raw is upsampled 2x and the model trains and predicts on the
+  grid the labels are painted on. A window then spans half the distance along each axis.
+- **Dice weight.** The loss is cross-entropy + `dice_weight` x Dice. Cross-entropy counts voxels; Dice counts
+  every class present in a batch equally. The two runs ask whether more class balance helps the small and thin
+  classes.
+- **Scoring.** From 2026-12-10 on each checkpoint is predicted as soon as it is saved: a gate job waits for the
+  checkpoint (`jobs/eval/gate_checkpoint_glob.sh`), and the prediction jobs wait for the gate. On the label grid
+  a checkpoint needs 5,575 tiles of 256^3 (1,704 on the raw grid) or 2,836 of 384^3, and a prediction job up to
+  382 GiB of host memory at 256^3; at 384^3 three crops need 493 to 731 GiB, so every crop has its own job and
+  those three get 24 slots on 2 GPUs (`PREDICT_PARTS=45`, `PREDICT_BIG_PARTS`). The launch scripts are in
+  `jobs/launch_*.sh` on /nrs.
 
 ## Results
 
@@ -182,6 +224,124 @@ On the few-shot task's 193 test crops (scored on 2026-12-03):
 - Both runs decline after their best checkpoint and end within 0.01 of each other at 10k.
 - Single runs again, and the two also differ in how the volumes are normalized.
 
+### The other lmd_ssl_v3 arms
+
+On version 2's 45 test crops, each arm at pretraining step 250k (scored 2026-12-10 to 2026-12-12). One run each.
+
+| Fine-tune step | `1a_base` | `1b_em` | `1d_res_4to16nm` | `1e_native` | `1g_data10pct` | `1i_swe02` | `1j_swe08` | `1k_vithplus` | `1l_mae` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5k | 0.4014 | 0.3933 | 0.4085 | 0.4049 | 0.3985 | 0.4106 | 0.4010 | 0.4715 | 0.3634 |
+| 10k | 0.5178 | 0.5027 | 0.5056 | 0.4949 | 0.5002 | 0.5127 | 0.4773 | 0.5113 | 0.4725 |
+| 15k | 0.4969 | 0.5003 | 0.5054 | 0.4973 | 0.4929 | 0.4865 | 0.4945 | 0.4846 | 0.1401 |
+| 20k | 0.4815 | 0.4642 | 0.4629 | 0.4793 | 0.4413 | 0.4679 | 0.4603 | 0.4608 | 0.4585 |
+| 25k | 0.4304 | 0.3871 | 0.4310 | 0.4396 | 0.3882 | 0.4383 | 0.4285 | 0.4122 | 0.4398 |
+| best | 0.5178 | 0.5027 | 0.5056 | 0.4973 | 0.5002 | 0.5127 | 0.4945 | 0.5113 | 0.4725 |
+| mean, 10k to 25k | 0.4816 | 0.4636 | 0.4762 | 0.4778 | 0.4557 | 0.4764 | 0.4651 | 0.4673 | 0.3778 |
+
+- **No arm beats `1a_base`'s best checkpoint.** The seven other SimMIM arms peak between 0.4945 and 0.5127. The
+  ten `1a_base` runs above peak between 0.5002 and 0.5205: four of the seven arms are inside that spread of one
+  pretraining run, `1g_data10pct` is at its lower edge, and `1e_native` and `1j_swe08` are 0.003 and 0.006 below
+  it. These single runs do not separate the arms.
+- **`1k_vithplus`** is far ahead at 5k (+0.070) and below `1a_base` from 10k on.
+- **`1l_mae`** peaks at 0.4725, 0.045 below `1a_base` and below the best of every `1a_base` run above. It
+  differs in two ways at once, a plain ViT and MAE pretraining, and was fine-tuned with a recipe tuned for the
+  other model.
+- **`1l_mae` at 15k is one bad checkpoint.** The batch logged at step 15000 had cross-entropy 1.01 and gradient
+  norm 6.4 (0.24 and 0.55 at step 14000). The checkpoint saved there calls 62% of the scored test voxels cytosol
+  (42% at 10k). The run was back to normal at step 16000 and scores 0.4585 at 20k. `1a_base_250k_dice9` shows
+  the same spike in its log at the same step (cross-entropy 1.76, gradient norm 21) without damage to its
+  checkpoint; five other runs are normal on that batch. The cause is not known.
+
+### Window size and label grid
+
+| Fine-tune step | `1a_base_250k` | `1f_p384_250k_p384` | `1a_base_250k_labelgrid` |
+| --- | --- | --- | --- |
+| 5k | 0.4014 | 0.4504 | 0.4125 |
+| 10k | 0.5178 | 0.5004 | 0.5000 |
+| 15k | 0.4969 | 0.4381 | 0.4910 |
+| 20k | 0.4815 | 0.4236 | 0.4855 |
+| 25k | 0.4304 | 0.4009 | 0.4882 |
+| best | 0.5178 | 0.5004 | 0.5000 |
+| mean, 10k to 25k | 0.4816 | 0.4408 | 0.4912 |
+
+- **384^3 windows** (`1f_p384_250k_p384`): ahead at 5k (+0.049), 0.017 below at its best checkpoint, and it
+  declines faster after 10k. The encoder differs too, so this is not window size alone.
+- **The label grid** (`1a_base_250k_labelgrid`): 0.018 below at its best checkpoint, but it holds about 0.49 from
+  10k to 25k where `1a_base_250k` falls to 0.43.
+- **Membranes gain late.** The 13 membrane-like classes (`pm` and every `_mem` class) average 0.344, 0.351,
+  0.340 and 0.345 at 10k to 25k on the label grid, against 0.353, 0.321, 0.306 and 0.266; 5, 11, 12 and 13 of
+  the 13 are higher.
+- **Nuclear pores are lost at 10k.** `np`, `np_in` and `np_out` score 0 there on the label grid (0.391, 0.299
+  and 0.220 on the raw grid); at 25k `np` is 0.083 against 0.397.
+- `1f_p384_250k_p384_labelgrid` will show whether larger windows suit the label grid better. Compared with
+  `1f_p384_250k_p384` only the grid differs; compared with `1a_base_250k_labelgrid` the encoder differs as well.
+
+### How much the raw grid can cost
+
+`probes/coarse_label_bound_20261212/` on /nrs computes, from the test labels alone and with the scorer's own
+grid and class table, the best score a prediction with one class per raw voxel can reach (`bound.md`).
+
+| | Mean IoU | 13 membrane-like classes | The other 35 |
+| --- | --- | --- | --- |
+| `1a_base_250k` at 10k | 0.5178 | 0.353 | 0.579 |
+| Each raw voxel takes its most common label | 0.9027 | 0.830 | 0.930 |
+| That labelling tuned for mean IoU | 0.9035 | 0.831 | 0.931 |
+| Ceiling: each class at its own optimum | 0.9042 | 0.831 | 0.931 |
+
+- **A raw-grid prediction can score at most 0.904**, between the tuned labelling (which exists) and the ceiling
+  (which nothing can exceed). The raw grid costs at most 0.096 of `1a_base_250k`'s shortfall of 0.482.
+- **No class is capped below 0.79.** The lowest ceilings are `perox_mem` 0.794, `ld_mem` 0.805, `golgi_mem` and
+  `mt_out` 0.807; the model scores 0.18 to 0.37 on those four.
+- 6.6% of the scored label voxels lie in raw voxels that hold more than one class.
+- The stored label level at the raw voxel size is the most common label of each raw voxel (it differs on
+  26,936 of 2.97 billion scored voxels), so a model that fitted its training labels perfectly would score 0.903.
+  Six test crops with finer labels store no such level (`jrc_hela-2` 9 and 14, `jrc_mus-kidney` 159, 161 and
+  558, `jrc_mus-liver` 139).
+- The check built into the probe: the same code scores `1a_base_250k`'s real predictions and reproduces its
+  record, per crop and per class.
+
+### Dice weight
+
+| Fine-tune step | `1a_base_250k` (Dice 1) | `1a_base_250k_dice4` | `1a_base_250k_dice9` |
+| --- | --- | --- | --- |
+| 5k | 0.4014 | 0.4239 | 0.4479 |
+| 10k | 0.5178 | 0.5038 | 0.5169 |
+| 15k | 0.4969 | 0.4939 | 0.5083 |
+| 20k | 0.4815 | 0.4481 | 0.5076 |
+| 25k | 0.4304 | 0.4106 | 0.4607 |
+| best | 0.5178 | 0.5038 | 0.5169 |
+| mean, 10k to 25k | 0.4816 | 0.4641 | 0.4984 |
+
+The question was whether the small and thin classes score low because the loss gives them too little weight.
+Said before the runs: the idea holds if those classes gain through fewer misses, and fails if false alarms rise
+and the membranes do not move.
+
+- **The peak does not rise** (0.5178, 0.5038, 0.5169, all at 10k). A stronger Dice term speeds up the start: at
+  5k the score rises with the weight.
+- **Misses turn into false alarms.** Over the 11 single-id membrane classes at 10k, misses fall from 0.305 of a
+  class's union to 0.252 and 0.274, false alarms rise from 0.354 to 0.416 and 0.386, and the IoU stays (0.341,
+  0.331, 0.340). Misses are lower in 8 and 9 of the 11 classes, false alarms higher in 8 and 8.
+- **The small classes named beforehand do not gain.** `ves_mem` rises (0.191 to 0.241 and 0.221); `eres_mem`
+  and `endo_mem` fall; `echrom` is never predicted in any of the three runs.
+- **Late checkpoints.** The 9:1 run is above `1a_base_250k` at 15k to 25k (+0.011, +0.026, +0.030), the 4:1 run
+  below (-0.003, -0.033, -0.020). Opposite signs for two weights on the same side of 1 read as run-to-run noise.
+- Reading: too little loss weight is not the main cause of the thin-structure errors. Only the Dice weight was
+  changed; per-class cross-entropy weights cannot be combined with the label sets this recipe uses.
+
+### Where `1a_base_250k` loses its score
+
+`probes/error_analysis_20261210/` on /nrs splits the shortfall of `1a_base_250k` at 10k (1 - 0.5178) exactly, by
+confusion-matrix cell (`confusion_*.md`; the same report exists for the Dice runs).
+
+- The 15 costliest classes carry 49% of the shortfall; each holds under 0.6% of the scored voxels (`echrom`,
+  the microtubule, vesicle, nuclear-pore and ER-exit-site classes, and the membranes of small organelles).
+- By kind of error: the right organelle but the wrong part (membrane against lumen) 27%, an organelle called
+  cytosol 17%, cytosol called an organelle 17%, vesicular organelles confused with each other 12%, the wrong
+  compartment inside the nucleus 11%. With the first kind fixed the mean IoU would be 0.625.
+- Class size and IoU go together (rank correlation 0.80 over the 31 single-id classes), but at equal size the
+  membrane classes score far lower: `er_mem` has 122 M test voxels and scores 0.414, `perox_lum` has 6.6 M and
+  scores 0.701.
+
 ## The crops
 
 [The crops page](https://fileglancer.int.janelia.org/files/dLLjve-fpPGXhnVi/nrs/scicompsoft/orhane/mia-evals/cellmap_organelle_semantic_v2/crops/crops.html)
@@ -256,6 +416,12 @@ Compared with `lmd_ssl_v2_cellmap`:
 - `data_configs/train_native_nowindow.yaml`, `predict_native_nowindow.yaml`: version 2's volumes for the
   lmd_ssl_v2 encoder (`make_data_configs.sh cellmap_organelle_semantic_v2 --no-window`): no window on the 8-bit
   stores; the 16-bit stores keep theirs.
+- `data_configs/train_native_p384.yaml`, `predict_native_p384.yaml`: the same volumes with 384^3 windows
+  (`env WINDOW=384 bash make_data_configs.sh`); a prediction box is the crop plus 192 voxels each side.
+- `data_configs/train_native_labelgrid.yaml`, `predict_native_labelgrid.yaml`: the same volumes with every crop
+  whose labels are finer than its raw read at the label voxel size (`env LABEL_GRID=1 bash
+  make_data_configs.sh`): 201 of the 328 fit volumes and 39 of the 45 test crops, all 2x2x2. The files ending in
+  `_p384_labelgrid` combine the two (`env WINDOW=384 LABEL_GRID=1`).
 - `<config>.toml`: one run each.
 - `submit.sh <config>`: a 20-step smoke run, then the run on one node (`QUEUE=gpu_h200` for an H200 node; the
   default is `gpu_b300`). The run reads copies of its configs, frozen at its first submission. It asks for 1 slot
@@ -267,7 +433,9 @@ Compared with `lmd_ssl_v2_cellmap`:
   exist. `--task <task>` scores a run's predictions on another task's test crops (only with `BOARD`).
   `PREDICT_PARTS=<n>` predicts each checkpoint with n jobs; `predict_part.py` gives each job its share of the
   crops, balanced by tiles. A prediction job asks for 4 slots (`PREDICT_SLOTS`): it uses one core and peaks at
-  141 GiB, and a slot brings 40 GiB.
+  141 GiB, and a slot brings 40 GiB. `PREDICT_BIG_PARTS="5 6"` gives those parts 24 slots on 2 GPUs (960 GiB): a
+  queue allows 12 slots per GPU. `predict_part.py` counts tiles on the raw grid, so on the label grid its shares
+  are unequal (1.5 h to 9 h per job at 256^3); `PREDICT_PARTS=45` gives every test crop its own job instead.
 
 Job logs, runs, predictions, the experiment's board (`eval/board/`) and probes are in
 `/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3_cellmap/`.
