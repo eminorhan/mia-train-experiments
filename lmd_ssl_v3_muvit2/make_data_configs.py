@@ -62,9 +62,6 @@ assert all(coarse == RATIO * fine for fine, coarse in zip(*LEVELS, strict=True))
 # Pretraining datasets left out on purpose -> why. Delete a line and rerun to bring its entries back.
 _BLOCKS = "an N5 store with 1024^3 gzip blocks: one crop takes 6.2 s to read, the median volume 0.02 s"
 LEFT_OUT = {
-    "em-drosophila-flyem-cns-mito-gt-v6":
-        "the stores give the 8 nm level the crop's position in the CNS volume and the coarser levels none, so "
-        "miao finds no place for both windows. Reported to LMD's maintainer on 2026-12-13",
     "em-cuttlefish-reiser-mpi-s-dec-5a": _BLOCKS,
     "em-cuttlefish-reiser-mpi-s1a": _BLOCKS,
 }

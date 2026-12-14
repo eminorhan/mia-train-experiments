@@ -5,7 +5,7 @@ A worked example of mia-train's `muvit2` model, start to finish: pretrain it wit
 `cellmap_organelle_semantic_v2`, predict the task's test crops, and score them. The encoder has the size and
 schedule of lmd_ssl_v3's arm `1l` (a plain ViT-L pretrained with MAE), so the two can be compared.
 
-**Status on 2026-12-13:** the configs and scripts are written and tested at smoke size, on one GPU and on a full
+**Status on 2026-12-14:** the configs and scripts are written and tested at smoke size, on one GPU and on a full
 B300 node (see "Smoke test"). No production run has started.
 
 ## MuViT2
@@ -92,7 +92,7 @@ experiment's own board (`eval/board/` on /nrs), not to mia-evals' leaderboard.
 | Decoder | 4 blocks, 512 wide, 4 heads; one for both levels | 4 blocks, 512 wide, 4 heads |
 | Crops per step | 256 (32 per GPU) | 32 (4 per GPU) |
 | Steps and schedule | 250k, learning rate 3e-4, warmup 5k | the same |
-| Volumes | 367 of `1l`'s 420 entries (see "Entries left out") | 420 |
+| Volumes | 411 of `1l`'s 420 entries (see "Entries left out") | 420 |
 | Start | from scratch | from scratch |
 
 **Masking.** `muvit2_mae` has two independent settings:
@@ -117,19 +117,13 @@ A crop here has 1024 tokens, `1l`'s has 32768, so the GPU spends about 80 times 
 | Crops per second a GPU reads | 180 to 200 | 6 |
 | Waiting for data | under 1% of the time | 7% of the time |
 
-So 250k steps take about 12 hours. Two things set that pace, and neither is the GPU, which is busy for 0.08 s
-of each step (mia-train's profiler):
+So 250k steps take ~12 hours. The wall time is currently mainly determined by the training process itself: 
+handing one step's work to the GPU (forward, backward, optimizer, augmentation, copies) takes the process about 0.16 s, 
+twice as long as the GPU work. With 16 loader workers per GPU (`num_workers` in `pretrain.toml`),
+no training process waits for data, and a full node reads 1581 crops per second.
 
-- **The training process itself.** Handing one step's work to the GPU (forward, backward, optimizer,
-  augmentation, copies) takes the process about 0.16 s, twice as long as the GPU needs to do it. This is the
-  limit as the run is configured.
-- **Reading the data.** With 16 loader workers per GPU (`num_workers` in `pretrain.toml`) no training process
-  waits for data, and the node reads 1,581 crops per second. With 8 or 11 workers one of them sometimes waits,
-  and the node reads 1,423 or 1,359.
-
-This run reads 180 to 200 crops per second per GPU where `1l` reads 6. That is why read speed matters here and
-not in `1l`: a store that is slow to read costs `1l` little, and here it would set the pace. Two cuttlefish
-volumes are left out of pretraining for it (see "Entries left out"), although `1l` reads them. 
+Since this run is not compute-bound, data read speed matters here (and not in `1l`): a store that is slow to read costs `1l` little, 
+and here it would set the pace. Two cuttlefish volumes are left out of pretraining for it (see "Entries left out"), although `1l` reads them.
 
 ## Fine-tuning on CellMap v2
 
@@ -138,8 +132,7 @@ head, cross-entropy + Dice 1:1, 25k steps, learning rate 3e-4, warmup 3k, a chec
 
 The same as there:
 
-- **Volumes.** All 328 fit volumes of that experiment's `train_native.yaml`, with its weights and windows. (The
-  task has 330 fit entries; that config holds 328 of them.)
+- **Volumes.** All 328 fit volumes of that experiment's `train_native.yaml`, with its weights and windows.
 - **Voxel size.** Every volume is read at its own voxel size, 2 to 8 nm, and predicted at it.
 - **Field of view.** The coarse window is 256 of the volume's voxels wide, as wide as that experiment's 256^3
   window: 512 nm in a 2 nm volume, 2,048 nm in an 8 nm volume.
@@ -163,7 +156,7 @@ intensity windows and weights are unchanged. Run it as a job (`make_data_configs
 
 | File in `data_configs/` | From | Entries |
 | --- | --- | --- |
-| `pretrain_8nm_32nm_p64.yaml` | lmd_ssl_v3 `1l`'s pretraining config | 367 of 420 |
+| `pretrain_8nm_32nm_p64.yaml` | lmd_ssl_v3 `1l`'s pretraining config | 411 of 420 |
 | `cellmap_fit_native_p64.yaml` | lmd_ssl_v3_cellmap's `train_native.yaml` | 328 of 328 |
 | `cellmap_test_native_p64.yaml` | the task's `test.yaml` in mia-evals | 45 of 45 |
 
@@ -173,14 +166,13 @@ sizes (a `resolutions` line per volume): the one the source reads it at, and 4 t
 ## Entries left out
 
 Fine-tuning and prediction leave nothing out: all 328 fit volumes and all 45 test crops of lmd_ssl_v3_cellmap's
-configs are used. Pretraining leaves out 53 of `1l`'s 420 entries, about 5% of its draws. Every exclusion, with
+configs are used. Pretraining leaves out 9 of `1l`'s 420 entries, 3.5% of its draws. Every exclusion, with
 its share of `1l`'s draws (the config's header lists them too):
 
 | Entries | Share of the draws | Left out | Why |
 | --- | --- | --- | --- |
 | 2 cuttlefish volumes | 3.3% | on purpose, 2026-12-13 | Slow to read, in a run bound by its loader: they took 85% of the loader's time |
-| 46 FlyEM mitochondria crops | 1.5% | on purpose, 2026-12-13 | A metadata error in their stores |
-| 5 thin volumes | 0.1% | by miao | The 32 nm window does not fit |
+| 7 thin volumes | 0.2% | by miao | The 32 nm window does not fit |
 
 The entries left out on purpose are named in `LEFT_OUT` in `make_data_configs.py`. To bring a dataset back,
 delete its line there and rerun the script.
@@ -188,11 +180,8 @@ delete its line there and rerun the script.
 - **Cuttlefish volumes** (`em-cuttlefish-reiser-mpi-s-dec-5a/full`, `em-cuttlefish-reiser-mpi-s1a/full`): N5
   stores with 1024^3 gzip blocks. A crop takes 6.2 s to read; the median volume takes 0.02 s. `1l` reads them
   too, but its GPUs set its pace; here the loader does (see "Speed").
-- **Mitochondria crops** (`em-drosophila-flyem-cns-mito-gt-v6`): their stores place the 8 nm level more than
-  100 um from the coarser levels, so miao finds no place for both windows. Reported to LMD's maintainer on
-  2026-12-13.
-- **Thin volumes** (two Lucchi crops, `jrc-mus-nacc-2`, `aic-desmosome-3`, one kunduri22 crop): 0.8 to 2 um
-  thick, too thin for the 32 nm window, which needs 2,080 nm.
+- **Thin volumes** (two Lucchi crops, `jrc-mus-nacc-2`, `aic-desmosome-3`, one kunduri22 crop, two FlyEM
+  mitochondria crops): 0.8 to 2 um thick, too thin for the 32 nm window, which needs 2,080 nm.
 
 ## Prediction boxes
 
@@ -203,8 +192,11 @@ so a crop of a 2 nm volume is 400 voxels wide and needs the most.
 
 ## Smoke test
 
-Each step ran at smoke size on 2026-12-13, with the configs as they are now and mia-train 35f8e51. Scripts,
-configs and logs are in `probes/fullnode/`, `probes/smoke/` and `probes/smoke_native/` on /nrs.
+Each step ran at smoke size on 2026-12-13, with mia-train 35f8e51 and the configs as they are now, except that
+pretraining read 367 entries then. The 44 FlyEM mitochondria crops (1.5% of the draws) came back on 2026-12-14,
+after a metadata error in their stores was fixed; they read in 0.012 s per crop, and the speeds under "Speed"
+were measured without them. Scripts, configs and logs are in `probes/fullnode/`, `probes/smoke/` and
+`probes/smoke_native/` on /nrs.
 
 The two training steps, on a full B300 node (8 GPUs) with the commands of `pretrain.sh` and `finetune.sh` (job
 156561943):

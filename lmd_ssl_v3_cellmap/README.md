@@ -5,14 +5,22 @@ The experiment fine-tunes lmd_ssl_v3 encoders with `semantic_seg` on the fit vol
 [`lmd_ssl_v2_cellmap`](../lmd_ssl_v2_cellmap/), which used version 1 of the task, and keeps what scored best
 there (its arm `3b_simmim_lvd_native_dice`): each dataset's native voxel size and a cross-entropy + Dice loss.
 
-**Status on 2026-12-12:** twenty-nine runs are fine-tuned and scored, and one more is training (see "Runs" and
-"Results"). Seven are on mia-evals' leaderboard: four on `cellmap_organelle_semantic_v2` (`1a_base_250k`,
-`1a_base_25k`, `1a_simmim_lvd_b32_100k`, `1a_simmim_lvd_b32_25k`; five checkpoints each), `1a_base_250k_task_v1`
-on `cellmap_organelle_semantic_v1` (five), and the two few-shot runs on `cellmap_organelle_semantic_fewshot_v1`
-(ten each). Every run added from 2026-12-05 on is scored on the experiment's own board on /nrs only: the ten
-further `1a_base` and `1a_simmim_lvd_b32` checkpoints, the eight other lmd_ssl_v3 arms, and the runs that change
-the recipe (384^3 windows, the label grid, the Dice weight). So are the scores of `1a_base_250k` on version 1's
-test crops: a run fine-tuned on version 2's fit split is not an entry of version 1.
+**Status on 2026-12-14:** thirty-seven runs are fine-tuned and scored (see "Runs" and "Results"). Eight are on
+mia-evals' leaderboard: five on `cellmap_organelle_semantic_v2` (`1a_base_250k`, `1a_base_25k`,
+`1a_simmim_lvd_b32_100k`, `1a_simmim_lvd_b32_25k`, `1f_p384_250k_p384_labelgrid`; five checkpoints each),
+`1a_base_250k_task_v1` on `cellmap_organelle_semantic_v1` (five), and the two few-shot runs on
+`cellmap_organelle_semantic_fewshot_v1` (ten each). Every other run added from 2026-12-05 on is scored on the
+experiment's own board on /nrs only: the ten further `1a_base` and `1a_simmim_lvd_b32` checkpoints, the eight
+other lmd_ssl_v3 arms, the other runs that change the recipe (384^3 windows, the label grid, the Dice weight,
+layer-wise learning-rate decay, the batch size), the released DINOv3 checkpoint, and three more seeds of
+`1a_base_250k`. So are the scores of `1a_base_250k` on version 1's test crops: a run fine-tuned on version 2's
+fit split is not an entry of version 1. `1f_p384_250k_p384_labelgrid` is on both boards, with the same scores.
+
+**The main finding so far:** four seeds of `1a_base_250k` have best checkpoints from 0.4945 to 0.5178 (standard
+deviation 0.011). Every other run's best checkpoint is inside the range where one more run of `1a_base_250k`
+would fall with 95% probability (0.464 to 0.542), so the 48-class score of single runs separates none of the
+encoders and recipes tried here from it. Half of the 48 classes occur in 10 or fewer of the 45 test crops, and
+those classes carry the spread (see "Run-to-run variability" and "Rare and common classes").
 
 All ten pretraining checkpoints of lmd_ssl_v3's `1a_base` (every 25k steps to 250k) and all four of lmd_ssl_v2's
 `1a_simmim_lvd_b32` (to 100k) are fine-tuned on `cellmap_organelle_semantic_v2`. Of those fourteen runs, the
@@ -105,11 +113,22 @@ recipe unless the table says otherwise. `1a_base_250k` is the run each is compar
 | `1l_mae_250k` | `1l_mae` (MAE, plain ViT-L), step 250k | the encoder and its model class (`vit3d`) |
 | `1f_p384_250k_p384` | `1f_p384` (SimMIM on 384^3 crops), step 250k | the encoder; 384^3 training and prediction windows |
 | `1a_base_250k_labelgrid` | `1a_base`, step 250k | every crop is read at its label array's voxel size |
-| `1f_p384_250k_p384_labelgrid` | `1f_p384`, step 250k | both: 384^3 windows on the label grid (training until 2026-12-14) |
+| `1f_p384_250k_p384_labelgrid` | `1f_p384`, step 250k | both: 384^3 windows on the label grid |
 | `1a_base_250k_dice4`, `1a_base_250k_dice9` | `1a_base`, step 250k | the Dice term weighted 4 and 9 instead of 1 |
+| `1a_base_250k_lld075` | `1a_base`, step 250k | layer-wise learning-rate decay 0.75: the head trains at 3e-4, the last encoder block at 0.75 of that, the first at 0.75^24 of it |
+| `dinov3_lvd` | the released DINOv3 ViT-L (LVD-1689M, natural images), its 2D weights inflated to 3D | the encoder: no pretraining on microscopy |
+| `1a_base_250k_b16`, `1a_base_250k_b32` | `1a_base`, step 250k | 2 and 4 windows per GPU (global batch 16 and 32); 10k steps, warmup 1k, a checkpoint every 1k |
+| `1a_base_250k_seed1`, `_seed2`, `_seed3` | `1a_base`, step 250k | the random seed: 1, 2 and 3 instead of 0 |
 
 - **The arms** are lmd_ssl_v3's (its README defines them). Not fine-tuned: `1c` (ExM only), `1f` at 256^3, `1h`
-  and `1m` (still pretraining), `1n` and `1o` (not started), `1p` (stopped at 25k steps).
+  and `1m` (their pretraining ended on 2026-12-13), `1n` and `1o` (not started), `1p` (stopped at 25k steps).
+- **Seeds.** The seed sets the head's initial weights, the windows drawn and the augmentations. Every run except
+  the three seed runs uses seed 0.
+- **`dinov3_lvd`** is the checkpoint `1a_base`'s pretraining started from. It shows what the pretraining on
+  microscopy adds on this task.
+- **Batch size.** On a B300 GPU (268 GiB) 2 windows take 119 to 128 GiB and 4 take 234 to 251 GiB, so 32 is the
+  largest global batch on one node. The learning rate is the same at every batch size. `1a_base_250k_b4` (one
+  window on each of 4 GPUs) was stopped at step 2,000 and has no checkpoint.
 - **`1l_mae_250k`** runs on mia-train d414a95, the first commit whose plain ViT feeds the UNETR head; training
   and prediction both (`MIA_TRAIN=<pinned copy>`). The loss, the heads and `predict.py` are the same in a1812c2.
 - **384^3 windows** cost 7.1 s per step on a B300 node, 49 h for a run, against 4.8 h at 256^3. The start-up
@@ -131,7 +150,8 @@ recipe unless the table says otherwise. `1a_base_250k` is the run each is compar
 
 ## Results
 
-Mean IoU over the 48 classes, pooled over the test crops. One run per model.
+Mean IoU over the 48 classes, pooled over the test crops. One run per config; only `1a_base_250k` has more than
+one seed (see "Run-to-run variability").
 
 On version 1's 43 test crops (scored on 2026-12-02):
 
@@ -189,8 +209,8 @@ lmd_ssl_v3 encoder, `1a_base_<steps>`:
   than 0.05 (nuclear pores, mitochondrial ribosomes, lysosomes, peroxisomes among them), a different set in each
   pair.
 - **Reading.** Beyond 25k steps the effect of pretraining length on this task is below what single runs resolve.
-  No config was run twice in this experiment. In `lmd_ssl_v2_cellmap` a second seed changed the score by 0.02 to
-  0.23 at the same step.
+  These ten runs all use seed 0. Four seeds of `1a_base_250k` vary more at their best checkpoint (standard
+  deviation 0.0109, see "Run-to-run variability") than the ten do (0.0080).
 - **Hardware.** The five lmd_ssl_v3 runs fine-tuned on B300 nodes (125k to 225k) have a mean best checkpoint of
   0.5079, the five on H200 nodes 0.5109.
 - **The encoders at their last checkpoint** (`1a_base_250k` against `1a_simmim_lvd_b32_100k`): the lmd_ssl_v3
@@ -202,7 +222,11 @@ lmd_ssl_v3 encoder, `1a_base_<steps>`:
 Two plots are in the experiment's folder on /nrs: `probes/v2_test_curves_20261204/v2_test_curves.png` (the 25k and
 last-checkpoint runs against the fine-tuning step) and
 `probes/v2_best_by_pretraining_steps_20261206/v2_best_by_pretraining_steps.png` (each run's best checkpoint
-against the encoder's pretraining steps).
+against the encoder's pretraining steps). `probes/v2_all_runs_20261212/` holds the plots of the 25k-step runs
+whose encoder is at its last checkpoint: `v2_all_runs.png` (the five checkpoints of each run),
+`v2_best_checkpoint.png` (each run's best checkpoint, with the four seeds' mean ± 1 standard deviation as a band)
+and `v2_best_checkpoint_common*.png` (the same on subsets of the classes, see "Rare and common classes").
+`probes/v2_batch_runs_20261212/v2_batch_runs.png` shows the two batch-size runs.
 
 On the few-shot task's 193 test crops (scored on 2026-12-03):
 
@@ -241,7 +265,8 @@ On version 2's 45 test crops, each arm at pretraining step 250k (scored 2026-12-
 - **No arm beats `1a_base`'s best checkpoint.** The seven other SimMIM arms peak between 0.4945 and 0.5127. The
   ten `1a_base` runs above peak between 0.5002 and 0.5205: four of the seven arms are inside that spread of one
   pretraining run, `1g_data10pct` is at its lower edge, and `1e_native` and `1j_swe08` are 0.003 and 0.006 below
-  it. These single runs do not separate the arms.
+  it. These single runs do not separate the arms: all eight peak inside the range of one run of `1a_base_250k`
+  (0.464 to 0.542, see "Run-to-run variability").
 - **`1k_vithplus`** is far ahead at 5k (+0.070) and below `1a_base` from 10k on.
 - **`1l_mae`** peaks at 0.4725, 0.045 below `1a_base` and below the best of every `1a_base` run above. It
   differs in two ways at once, a plain ViT and MAE pretraining, and was fine-tuned with a recipe tuned for the
@@ -254,15 +279,15 @@ On version 2's 45 test crops, each arm at pretraining step 250k (scored 2026-12-
 
 ### Window size and label grid
 
-| Fine-tune step | `1a_base_250k` | `1f_p384_250k_p384` | `1a_base_250k_labelgrid` |
-| --- | --- | --- | --- |
-| 5k | 0.4014 | 0.4504 | 0.4125 |
-| 10k | 0.5178 | 0.5004 | 0.5000 |
-| 15k | 0.4969 | 0.4381 | 0.4910 |
-| 20k | 0.4815 | 0.4236 | 0.4855 |
-| 25k | 0.4304 | 0.4009 | 0.4882 |
-| best | 0.5178 | 0.5004 | 0.5000 |
-| mean, 10k to 25k | 0.4816 | 0.4408 | 0.4912 |
+| Fine-tune step | `1a_base_250k` | `1f_p384_250k_p384` | `1a_base_250k_labelgrid` | `1f_p384_250k_p384_labelgrid` |
+| --- | --- | --- | --- | --- |
+| 5k | 0.4014 | 0.4504 | 0.4125 | 0.4476 |
+| 10k | 0.5178 | 0.5004 | 0.5000 | 0.5308 |
+| 15k | 0.4969 | 0.4381 | 0.4910 | 0.5181 |
+| 20k | 0.4815 | 0.4236 | 0.4855 | 0.5163 |
+| 25k | 0.4304 | 0.4009 | 0.4882 | 0.5154 |
+| best | 0.5178 | 0.5004 | 0.5000 | 0.5308 |
+| mean, 10k to 25k | 0.4816 | 0.4408 | 0.4912 | 0.5201 |
 
 - **384^3 windows** (`1f_p384_250k_p384`): ahead at 5k (+0.049), 0.017 below at its best checkpoint, and it
   declines faster after 10k. The encoder differs too, so this is not window size alone.
@@ -273,8 +298,26 @@ On version 2's 45 test crops, each arm at pretraining step 250k (scored 2026-12-
   the 13 are higher.
 - **Nuclear pores are lost at 10k.** `np`, `np_in` and `np_out` score 0 there on the label grid (0.391, 0.299
   and 0.220 on the raw grid); at 25k `np` is 0.083 against 0.397.
-- `1f_p384_250k_p384_labelgrid` will show whether larger windows suit the label grid better. Compared with
+- **Both together** (`1f_p384_250k_p384_labelgrid`): the highest score of the experiment, 0.5308 at 10k, and it
+  holds 0.515 to 0.518 from 15k to 25k. At every step from 10k on it is above all four seeds of `1a_base_250k`
+  (their highest: 0.5178, 0.5047, 0.4883, 0.4557). Its best checkpoint is 0.028 above the seeds' mean, about two
+  and a half standard deviations, which one run does not resolve (see "Run-to-run variability"). Compared with
   `1f_p384_250k_p384` only the grid differs; compared with `1a_base_250k_labelgrid` the encoder differs as well.
+- **Neither label-grid run declines late.** At 25k the four seeds of `1a_base_250k` average 0.4257 (standard
+  deviation 0.0233). The 384^3 label-grid run is 0.090 above that, outside the range of one run at that step
+  (0.343 to 0.509); the 256^3 one is 0.063 above, inside it. The step was picked after seeing the scores.
+- **Six rare classes separate the two label-grid runs.** At 10k, on the 42 classes other than nuclear pores
+  (`np`, `np_in`, `np_out`) and ER exit sites (`eres`, `eres_lum`, `eres_mem`), both label-grid runs score 0.56
+  (0.559 and 0.560), above `1a_base_250k` (0.547) and `1f_p384_250k_p384` (0.542). The three pore classes and
+  the three exit-site classes average 0.000 and 0.175 in the 256^3 label-grid run, 0.337 and 0.312 in the 384^3
+  one, and 0.303 and 0.325 in `1a_base_250k`. The six classes were picked after seeing the scores.
+- **The pores are found but over-called.** From 15k on the 256^3 label-grid run finds 47 to 59% of the pore
+  interior (`np_in`; `1a_base_250k`: 52% at 10k, 40% at 25k) but predicts it on 9 to 12 million voxels, 3% of
+  them correct; 69 to 74% of the false ones are cytosol.
+- **A window holds less tissue on the label grid.** A window covers on average 95% of a fit crop with finer
+  labels on the raw grid at 256^3, 32% on the label grid at 256^3 and 81% on the label grid at 384^3. Whether
+  that is why the 256^3 label-grid run loses the pores is not measured.
+- Pixel accuracy on the test crops at 10k is 0.900 to 0.902 in all four runs.
 
 ### How much the raw grid can cost
 
@@ -327,6 +370,159 @@ and the membranes do not move.
   below (-0.003, -0.033, -0.020). Opposite signs for two weights on the same side of 1 read as run-to-run noise.
 - Reading: too little loss weight is not the main cause of the thin-structure errors. Only the Dice weight was
   changed; per-class cross-entropy weights cannot be combined with the label sets this recipe uses.
+
+### Layer-wise learning-rate decay
+
+| Fine-tune step | `1a_base_250k` | `1a_base_250k_lld075` |
+| --- | --- | --- |
+| 5k | 0.4014 | 0.4206 |
+| 10k | 0.5178 | 0.5061 |
+| 15k | 0.4969 | 0.4504 |
+| 20k | 0.4815 | 0.4465 |
+| 25k | 0.4304 | 0.4287 |
+| best | 0.5178 | 0.5061 |
+| mean, 10k to 25k | 0.4816 | 0.4579 |
+
+Every other run trains every encoder block at the full learning rate. The question was whether that overwrites
+the pretrained encoder, which would explain why the arms score alike and why the score declines after 10k. Said
+before the run: the idea holds if the best checkpoint reaches about 0.54 or the score stays flat after 10k, and
+fails if the best checkpoint is inside the 0.50 to 0.52 of the `1a_base` runs.
+
+- **It fails on both counts.** The best checkpoint is 0.5061, and the score falls by 0.056 from 10k to 15k
+  (`1a_base_250k`: 0.021).
+- Only the value 0.75 was tried.
+
+### The released DINOv3 checkpoint
+
+| Fine-tune step | `1a_base_250k`, mean of four seeds | `dinov3_lvd` |
+| --- | --- | --- |
+| 5k | 0.4017 | 0.2963 |
+| 10k | 0.4916 | 0.4211 |
+| 15k | 0.4915 | 0.4721 |
+| 20k | 0.4696 | 0.4386 |
+| 25k | 0.4257 | 0.3959 |
+| best | 0.5030 | 0.4721 |
+
+The "best" row holds the mean of the four seeds' best checkpoints. Said before the run: a best checkpoint inside
+0.50 to 0.52 would mean that the pretraining on microscopy adds nothing on this task with this recipe, and one
+at or below about 0.45 that it does.
+
+- **The result is between the two:** 0.4721, 0.031 below the seeds' mean. That is 2.8 of the seeds' standard
+  deviations, inside the range of one run of `1a_base_250k` (see "Run-to-run variability").
+- **The pretraining speeds up the start:** +0.105 at 5k and +0.070 at 10k.
+- **On the 24 common classes the gap is clear:** 0.4827 against 0.5095 with a seed standard deviation of 0.0025
+  (see "Rare and common classes").
+
+### Batch size
+
+| Fine-tune step | `1a_base_250k_b16` | `1a_base_250k_b32` |
+| --- | --- | --- |
+| 1k | 0.1826 | 0.2248 |
+| 2k | 0.3818 | 0.3808 |
+| 3k | 0.4284 | 0.4564 |
+| 4k | 0.4520 | 0.4982 |
+| 5k | 0.4802 | 0.4973 |
+| 6k | 0.4977 | 0.5168 |
+| 7k | 0.4954 | 0.4712 |
+| 8k | 0.4729 | 0.4275 |
+| 9k | 0.4755 | 0.4286 |
+| 10k | 0.4567 | 0.4196 |
+| best | 0.4977 | 0.5168 |
+
+- **No trend with batch size.** The best checkpoints are 0.4977 (batch 16) and 0.5168 (batch 32), both at 6k;
+  the four batch-8 seeds have 0.5030 ± 0.0109. The two runs' best is taken over ten checkpoints, a batch-8 run's
+  over five.
+- **Batch 32's best is a single checkpoint:** 0.4973 at 5k, 0.5168 at 6k, 0.4712 at 7k.
+- **Both decline after 6k to 7k**, as the batch-8 runs do after 10k to 15k. The schedule differs too (10k steps,
+  warmup 1k), so these runs do not isolate the batch size.
+
+### Run-to-run variability
+
+Four runs of `1a_base_250k` that differ only in the seed:
+
+| Fine-tune step | seed 0 (`1a_base_250k`) | seed 1 | seed 2 | seed 3 | mean | standard deviation |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5k | 0.4014 | 0.3791 | 0.4309 | 0.3952 | 0.4017 | 0.0216 |
+| 10k | 0.5178 | 0.4500 | 0.4945 | 0.5041 | 0.4916 | 0.0293 |
+| 15k | 0.4969 | 0.4952 | 0.4694 | 0.5047 | 0.4915 | 0.0153 |
+| 20k | 0.4815 | 0.4883 | 0.4443 | 0.4641 | 0.4696 | 0.0197 |
+| 25k | 0.4304 | 0.4557 | 0.4010 | 0.4157 | 0.4257 | 0.0233 |
+| best | 0.5178 | 0.4952 | 0.4945 | 0.5047 | 0.5030 | 0.0109 |
+
+- **Best checkpoint: 0.5030 ± 0.0109** (mean and standard deviation). It is the 10k checkpoint for seeds 0 and 2
+  and the 15k one for seeds 1 and 3. At a fixed step the standard deviation is 0.015 to 0.029.
+- **What one run resolves.** One more run of the same config would fall within the mean ± 3.56 standard
+  deviations with 95% probability: 0.464 to 0.542. The factor comes from the t distribution with 3 degrees of
+  freedom and includes the uncertainty of a mean and a standard deviation estimated from four runs.
+- **Every run of this experiment on this task has its best checkpoint inside that range**, from 0.4721
+  (`dinov3_lvd`) to 0.5308 (`1f_p384_250k_p384_labelgrid`). The 48-class score of a single run separates none of
+  the encoders and recipes tried here from `1a_base_250k`.
+- Seed 0, which every other run uses, gave the highest of the four best checkpoints.
+
+### Rare and common classes
+
+The 48 classes split in half by the number of test crops that contain them:
+
+- **24 common classes**, each in 14 or more of the 45 test crops: `cell`, `cyto`, `ecs`, `pm`, and the
+  endosome, ER, lysosome, mitochondrion, microtubule and vesicle classes.
+- **24 rare classes**, each in 10 or fewer: the Golgi, lipid-droplet and peroxisome classes (5 crops), the
+  ER-exit-site classes and `echrom` (7), the nuclear-pore classes and `hchrom` (8), `chrom` and `nucpl` (9), the
+  nuclear-envelope classes and `nuc` (10).
+
+Best checkpoint of the four seeds, with the mean IoU taken over a subset of the classes (the best checkpoint is
+chosen on that subset's score):
+
+| Classes | seed 0 | seed 1 | seed 2 | seed 3 | standard deviation |
+| --- | --- | --- | --- | --- | --- |
+| all 48 | 0.5178 | 0.4952 | 0.4945 | 0.5047 | 0.0109 |
+| the 24 common | 0.5125 | 0.5064 | 0.5098 | 0.5094 | 0.0025 |
+| the 24 rare | 0.5230 | 0.4893 | 0.4792 | 0.5031 | 0.0190 |
+| the 24 with the most test voxels | 0.6947 | 0.6685 | 0.6799 | 0.6675 | 0.0127 |
+
+- **The seeds agree on the common classes** and disagree on the rare ones: 0.0025 against 0.0190.
+- **Crops count, not voxels.** The 24 largest classes include large ones found in few crops (`nuc`, `chrom`,
+  `golgi`, `ld`, `ne`) and leave out small ones found in many (`ves`, `lyso`, `mt`, `mito_ribo`). On that subset
+  the seeds disagree as much as on all 48.
+- **The nuclear envelope brings the spread back.** With the classes added in order of crop count (ties by
+  voxels), the standard deviation is 0.0040 for 25 classes (`nuc` added), 0.0086 for 26 (`ne`), 0.0120 for 28,
+  0.0153 for 30 and 0.0137 for 36.
+
+Each run's best checkpoint on all 48 classes and on the 24 common ones (chosen on each score separately), for
+the 25k-step runs whose encoder is at its last checkpoint:
+
+| Run | All 48 classes | The 24 common classes |
+| --- | --- | --- |
+| `1a_base_250k`, four seeds | 0.5030 ± 0.0109 | 0.5095 ± 0.0025 |
+| `1f_p384_250k_p384_labelgrid` | 0.5308 | 0.5286 |
+| `1a_base_250k_labelgrid` | 0.5000 | 0.5243 |
+| `1g_data10pct_250k` | 0.5002 | 0.5217 |
+| `1b_em_250k` | 0.5027 | 0.5207 |
+| `1a_base_250k_dice9` | 0.5169 | 0.5191 |
+| `1d_res_4to16nm_250k` | 0.5056 | 0.5178 |
+| `1e_native_250k` | 0.4973 | 0.5126 |
+| `1a_base_250k_dice4` | 0.5038 | 0.5126 |
+| `1k_vithplus_250k` | 0.5113 | 0.5125 |
+| `1a_simmim_lvd_b32_100k` | 0.4878 | 0.5089 |
+| `1f_p384_250k_p384` | 0.5004 | 0.5083 |
+| `1i_swe02_250k` | 0.5127 | 0.5054 |
+| `1a_base_250k_lld075` | 0.5061 | 0.4988 |
+| `1j_swe08_250k` | 0.4945 | 0.4949 |
+| `1l_mae_250k` | 0.4725 | 0.4890 |
+| `dinov3_lvd` | 0.4721 | 0.4827 |
+
+- **On the common classes single runs begin to separate.** One more run of `1a_base_250k` would fall within
+  0.5006 to 0.5184 with 95% probability. Nine of the sixteen other runs are outside: the two label-grid runs,
+  `1g_data10pct_250k`, `1b_em_250k` and `1a_base_250k_dice9` above, `1a_base_250k_lld075`, `1j_swe08_250k`,
+  `1l_mae_250k` and `dinov3_lvd` below.
+- **Only `dinov3_lvd` remains after a correction for the sixteen comparisons** (p about 0.002 against a
+  threshold of 0.003).
+- Caveats: the split into common and rare was chosen after seeing the seeds' scores, there are four seeds, and
+  seed 0 is again the highest of the four.
+- **The fit split is short of the same classes.** The rare classes are in 15 (`golgi`) to 39 (`chrom`) of the
+  328 fit volumes, and `nuc` is in 87. Among the 184 fully annotated fit crops they are about as frequent as in
+  the test split (Golgi 8% against 11%, nuclear pores 17% against 18%, nuclear envelope 18% against 22%).
+- **A larger test split holds more crops per class.** The 193 test crops of
+  `cellmap_organelle_semantic_fewshot_v1` hold each rare class in 13 to 33 crops.
 
 ### Where `1a_base_250k` loses its score
 
@@ -426,7 +622,8 @@ Compared with `lmd_ssl_v2_cellmap`:
 - `submit.sh <config>`: a 20-step smoke run, then the run on one node (`QUEUE=gpu_h200` for an H200 node; the
   default is `gpu_b300`). The run reads copies of its configs, frozen at its first submission. It asks for 1 slot
   per GPU on H200 nodes and 2 on B300 nodes (`SLOTS_PER_GPU`). On H200 a run keeps its 96-slot pace at 8 slots
-  (measured 2026-12-06); fewer than 12 per GPU is not measured on B300 yet.
+  (measured 2026-12-06); fewer than 12 per GPU is not measured on B300 yet. `--no-smoke` skips the smoke run, and
+  `HOSTS=<node>` keeps the jobs on that node.
 - `score.sh <config> --steps 5000,...`: one prediction job per checkpoint and a scoring job after it. The run's
   data config picks the task. Without `BOARD` the records go to mia-evals' leaderboard, with the scored copies
   its views show; `BOARD=<folder>` sends them to a board outside it. `--score-only` scores predictions that
