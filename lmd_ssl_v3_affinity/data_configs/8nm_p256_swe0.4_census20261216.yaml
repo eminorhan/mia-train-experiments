@@ -1,6 +1,6 @@
 # lmd_ssl_v3_affinity data config: Base config. Copied on 2026-12-16 from lmd-configs,
 #   /groups/miaai/miaai/lmd-v0.0.1/configs/configs/lmd_ssl_v3/labeled/finetune/8nm_p256_swe0.4_census20261216.yaml
-# (on top of commit 2fd602d, with changes not committed there at the time of the copy).
+# (commit 1970f9f).
 # Everything below this header is that file, byte for byte. The header below is lmd-configs' own:
 # its rebuild command and recipe paths refer to that repo.
 #

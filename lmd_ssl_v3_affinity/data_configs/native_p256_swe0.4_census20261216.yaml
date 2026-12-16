@@ -1,6 +1,6 @@
 # lmd_ssl_v3_affinity data config: Native resolution. Derived on 2026-12-16 by make_native.py
 # (in this folder) from the base config,
-#   8nm_p256_swe0.4_census20261216.yaml  sha256:156800cedad91bab
+#   8nm_p256_swe0.4_census20261216.yaml  sha256:9d38cdb2252505fc
 # The base's volumes, labels, boxes, windows and weights, with one change: every volume is read at its own
 # stored (level-0) voxel size instead of at 8 nm, through a per-volume `resolutions`. A 256^3 patch is 256^3
 # stored image voxels and no image is resampled; a label stored on a coarser grid than its image is still

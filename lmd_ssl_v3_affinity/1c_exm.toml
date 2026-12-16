@@ -1,0 +1,91 @@
+# lmd_ssl_v3_affinity arm 1c, ExM config: arm 1a (1a_base.toml) from the encoder of lmd_ssl_v3's arm 1c_exm, on
+# the ExM entries of the fine-tuning data. Differs from 1a in [init] and the data config.
+experiment_name = "lmd3aff__1c_exm"
+
+[model]
+name = "dinov3_vit3d"
+img_size = 256            # 32^3 = 32,768 tokens at patch 8
+patch_size = 8            # 64 nm tokens at 8 nm
+in_chans = 1
+embed_dim = 1024          # ViT-L
+depth = 24
+num_heads = 16
+n_storage_tokens = 4
+layerscale_init = 1.0e-05
+mask_k_bias = true
+pos_embed_rope_dtype = "fp32"
+pos_embed_rope_type = "vanilla"
+drop_path_rate = 0.0
+use_fa4 = false           # `[trainer].compile` needs torch SDPA
+attn_max_score = 1e5
+
+[init]
+path = "/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3/runs/lmd3__1c_exm_20261130_082130/checkpoints/step_250000"
+prefix = "model."         # the encoder only
+strict = true
+
+[algorithm]
+name = "affinity_seg"
+long_range = 10           # nearest-neighbor offsets plus 10-voxel ones
+decoder = "unetr"
+decoder_skip_layers = [7, 15, 23]
+decoder_widths = [16, 32, 64]
+decoder_image_skip = true
+decoder_zero_init_output = false   # the head starts cold
+split_disconnected = false
+
+[data]
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3_affinity/data_configs/sel-exm_8nm_p256_swe0.4_census20261216.yaml"
+# bucket reads: 680 retries, about 6 hours (tensorstore's default is 32, about 15 minutes)
+tensorstore_context = { gcs_request_retries = { max_retries = 680 }, http_request_retries = { max_retries = 680 } }
+samples_per_epoch = 1000000
+defer_image_ops = true
+label_margin = [10, 10, 10]  # labels past each face: what the long-range affinities read
+label_margin_fill = -1    # margin off a label array: unknown
+
+[val_data]
+# Fresh random patches from the same data: a progress readout, not a held-out set.
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3_affinity/data_configs/sel-exm_8nm_p256_swe0.4_census20261216.yaml"
+tensorstore_context = { gcs_request_retries = { max_retries = 680 }, http_request_retries = { max_retries = 680 } }
+samples_per_epoch = 128
+defer_image_ops = true
+label_margin = [10, 10, 10]
+label_margin_fill = -1
+
+[trainer]
+max_steps = 250000
+batch_size = 4            # per rank; x 8 ranks -> global batch 32
+lr = 0.0003
+warmup_steps = 5000
+min_lr_ratio = 0.001
+weight_decay = 0.05
+grad_clip_norm = 1.0
+layerwise_lr_decay = 1.0
+patch_embed_lr_mult = 1.0
+lr_schedule = "linear"
+precision = "bf16"
+compile = true            # needs TORCHINDUCTOR_LAYOUT_OPTIMIZATION=0 in the job (submit.sh)
+activation_checkpointing = false
+measure_mfu = false       # the start-up operation count ran out of memory at 4 per GPU in lmd_ssl_v3_cellmap's b32 run
+log_every = 1000
+val_every = 10000
+checkpoint_every = 25000
+num_workers = 8
+seed = 0
+
+[parallelism]
+dp_replicate = 1
+dp_shard = 8              # one B300 node
+tp = 1
+
+[augment]
+rotate = "inplane"
+drop_slice_prob = 0.05
+shift_slice_prob = 0.05
+shift_magnitude = 10
+intensity = true
+mul_intensity = 0.1
+add_intensity = 0.1
+noise_scale = 0.5

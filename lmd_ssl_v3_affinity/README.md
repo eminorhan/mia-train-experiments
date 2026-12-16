@@ -4,8 +4,9 @@ The experiment fine-tunes lmd_ssl_v3 encoders to predict affinities (`affinity_s
 volumes, and scores the resulting neuron instance segmentations with mia-evals. It follows the affinity arms of
 [`lmd_ssl_v2`](../lmd_ssl_v2/), with more fine-tuning data and a larger test set.
 
-**Status on 2026-12-16:** the fine-tuning data configs are written. The training configs, the submission and
-scoring scripts, and the mia-evals task are not. The test volumes named below are the planned ones.
+**Status on 2026-12-16:** the fine-tuning data configs, the training configs of the fourteen arms, `submit.sh` and
+`tensorboard.sh` are written. No run has been launched. The scoring scripts and the mia-evals task are not
+written. The test volumes named below are the planned ones.
 
 [The split page](https://fileglancer.int.janelia.org/files/dLLjve-fpPGXhnVi/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3_affinity/probes/split_page/splits.html)
 shows every fine-tuning and test volume with a picture and a neuroglancer view (it opens on the Janelia
