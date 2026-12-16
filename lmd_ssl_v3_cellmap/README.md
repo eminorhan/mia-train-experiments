@@ -5,6 +5,10 @@ The experiment fine-tunes lmd_ssl_v3 encoders with `semantic_seg` on the fit vol
 [`lmd_ssl_v2_cellmap`](../lmd_ssl_v2_cellmap/), which used version 1 of the task, and keeps what scored best
 there (its arm `3b_simmim_lvd_native_dice`): each dataset's native voxel size and a cross-entropy + Dice loss.
 
+Every fit volume and test crop of the task is shown on
+[the crops page](https://fileglancer.int.janelia.org/files/dLLjve-fpPGXhnVi/nrs/scicompsoft/orhane/mia-evals/cellmap_organelle_semantic_v2/crops/crops.html)
+(330 fit volumes and 45 test crops; it opens on the Janelia network).
+
 **Status on 2026-12-14:** thirty-seven runs are fine-tuned and scored (see "Runs" and "Results"). Eight are on
 mia-evals' leaderboard: five on `cellmap_organelle_semantic_v2` (`1a_base_250k`, `1a_base_25k`,
 `1a_simmim_lvd_b32_100k`, `1a_simmim_lvd_b32_25k`, `1f_p384_250k_p384_labelgrid`; five checkpoints each),
@@ -226,7 +230,8 @@ against the encoder's pretraining steps). `probes/v2_all_runs_20261212/` holds t
 whose encoder is at its last checkpoint: `v2_all_runs.png` (the five checkpoints of each run),
 `v2_best_checkpoint.png` (each run's best checkpoint, with the four seeds' mean ± 1 standard deviation as a band)
 and `v2_best_checkpoint_common*.png` (the same on subsets of the classes, see "Rare and common classes").
-`probes/v2_batch_runs_20261212/v2_batch_runs.png` shows the two batch-size runs.
+`probes/v2_batch_runs_20261212/v2_batch_runs.png` shows the two batch-size runs against the best checkpoints of
+the four batch-8 seeds (mean ± 1 standard deviation, and the highest of the four).
 
 On the few-shot task's 193 test crops (scored on 2026-12-03):
 

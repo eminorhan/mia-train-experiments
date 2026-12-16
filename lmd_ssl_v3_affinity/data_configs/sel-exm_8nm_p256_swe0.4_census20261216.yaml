@@ -1,0 +1,369 @@
+# lmd_ssl_v3_affinity data config: ExM config. Copied on 2026-12-16 from lmd-configs,
+#   /groups/miaai/miaai/lmd-v0.0.1/configs/configs/lmd_ssl_v3/labeled/finetune/sel-exm_8nm_p256_swe0.4_census20261216.yaml
+# (on top of commit 2fd602d, with changes not committed there at the time of the copy).
+# Everything below this header is that file, byte for byte. The header below is lmd-configs' own:
+# its rebuild command and recipe paths refer to that repo.
+#
+# lmd-v0.0.1 lmd_ssl_v3 fine-tuning set (cells / neurons), ExM only — single scale (8 nm) — p0.1-99.9 windows, clipped
+#
+# GENERATED FILE — do not edit by hand. Every setting that decides what is in here
+# lives in the recipe below; there are no command-line options that change content.
+#
+#   rebuild   python build.py recipes/lmd_ssl_v3/labeled/finetune/sel-exm_8nm_p256_swe0.4.yaml
+#   verify    python build.py --check          # regenerates, diffs, writes nothing
+#
+#   recipe    recipes/lmd_ssl_v3/labeled/finetune/sel-exm_8nm_p256_swe0.4.yaml  sha256:dae8bc1879cdd73d
+#   corpus    corpus/census-20261216.csv  sha256:8a669a25b27bebfd  (1205 stores)
+#   input     corpus/gt_regions.json  sha256:74bed19a971322d6
+#   input     corpus/gt_subboxes.json  sha256:99be17ca5e8c57c5
+#   input     corpus/windows.yaml  sha256:814d1073bebc7536
+#   builder   lmd/build_labeled.py  sha256:236b5b494d70e446
+#   miao      0.6.0
+#
+# 13 volumes, 63.5 G level-0 voxels total, 3 with a ladder override.
+# window: p0.1-99.9 of each volume's stored values -> [0, 1]; from corpus/windows.yaml
+#
+# selection    this recipe keeps PART of the volumes it lists:
+#   modality     exm
+#              13 of its 109 volumes match; the other 96 are left out as not selected.
+#              modality / species / source are the first three tokens of a volume's name in the census.
+#
+#
+# size_weighting_exponent 0.4: a volume is drawn with probability proportional to its reachable size to this power.
+#
+# Every entry carries a `bounding_box`: the MEASURED non-zero extent of the label, in
+# image level-0 voxels, xyz order. It is not a crop for speed. Several volumes annotate
+# an offset sub-box, and two have 0.0% GT foreground in their own central block — drop
+# the box and the eval scores unannotated space as background.
+#
+# 5 of the entries carry a box the recipe gives instead (`region: {x, y, z}`): one piece of a
+# label that supplies several, so that only its position sets it apart. Their GT density and
+# instance counts below are measured inside that box.
+#
+# Scoring: take rung 0. A multi-scale eval returns one label PER SCALE, not one shared
+# label. Rung 0 is the finest and matches the stored GT; coarser rungs cover a larger
+# physical extent and are context, not targets. nERL is not comparable across extents.
+#
+# There are deliberately NO task / metric / split keys: miao sets extra="forbid", so a
+# config carrying them raises on load rather than having them ignored.
+#
+# Contents (delivered = median distinct label ids over 16 seeded patches):
+#   liconn_mouse_dg                0.045 G   65.8% GT      146 instances  ~33 delivered per patch
+#     mouse dentate gyrus, LICONN. The hand-painted box; the store's second box
+#     (final_lsd_proofread) is a test volume. Also a fit volume.
+#   liconn_mouse_cortex            0.043 G   47.8% GT      468 instances  ~68 delivered per patch
+#     mouse cortex, LICONN. Half B of the field (expert reviewed). Also a fit volume.
+#   liconn_expid82_a              19.334 G   57.6% GT   27,484 instances  ~54 delivered per patch
+#     mouse hippocampus CA1, LICONN at connectomic scale, dense agglomerated labels. The part
+#     of the labeled box with x up to 2333: beside the strip (x 2333-3869) that holds the two
+#     test boxes. A 1024 x 1024 box inside this part is a fit volume. Read from the larger of
+#     LMD's two ExPID82 stores: the smaller, crop-002_sub, holds the same voxels with the
+#     label one image voxel off along z and x (measured 2026-12-15).
+#     box given in the recipe
+#   liconn_expid82_b              33.390 G   56.6% GT   43,463 instances  ~55 delivered per patch
+#     ExPID82, the part of the labeled box with x from 3869.
+#     box given in the recipe
+#   liconn_expid82_c               4.069 G   56.5% GT    5,927 instances  ~55 delivered per patch
+#     ExPID82, inside the strip between a and b: the part above the first test box, 128 voxels
+#     away from it (14.9 x 23.5 x 14.2 um).
+#     box given in the recipe
+#   liconn_expid82_d               3.663 G   57.7% GT    4,879 instances  ~58 delivered per patch
+#     ExPID82, inside the strip, the part between the two test boxes, 128 voxels away from
+#     each.
+#     box given in the recipe
+#   liconn_expid82_e               2.566 G   57.8% GT    3,455 instances  ~44 delivered per patch
+#     ExPID82, inside the strip, the part below the second test box, 128 voxels away from it.
+#     box given in the recipe
+#   flyid49_40xw005                0.045 G   59.5% GT      127 instances  ~93 delivered per patch
+#     Drosophila LICONN, FlyID49 field 40XW005, its first box. The second box of this store
+#     (manual_gt-neuron-final) and field 40XW006 are test volumes. Also a fit volume.
+#   flyid49_40xw002                0.045 G   49.0% GT       67 instances  ~61 delivered per patch
+#     FlyID49 field 40XW002. Annotation in progress, its newest snapshot.
+#   flyid49_mirrorscope_central    0.045 G   44.5% GT      127 instances  ~57 delivered per patch
+#     FlyID49 on the mirrorscope. Annotation in progress, its newest snapshot.
+#   pps_261015_002_opticlobe       0.045 G   71.0% GT      114 instances  ~92 delivered per patch
+#     Drosophila optic lobe, FlyLICONN 30x, the first box. Annotation in progress, its newest
+#     snapshot. Paired with the test volume phDye19.
+#     ladder shifted to [6.4] nm — its bounding box cannot hold the default coarsest rung
+#   rubinlab_lobetm1               0.045 G   83.7% GT       55 instances  ~35 delivered per patch
+#     Drosophila optic lobe ExM (Rubin lab), the final export of 2026-12-04.
+#     ladder shifted to [5.12] nm — its bounding box cannot hold the default coarsest rung
+#   valentina_isim_16x             0.184 G   65.5% GT       65 instances  ~54 delivered per patch
+#     Drosophila optic lobe ExM on an iSIM, the final export of 2026-12-07.
+#     ladder shifted to [6.4] nm — its bounding box cannot hold the default coarsest rung
+#
+# Considered and rejected by hand, recorded so the reason is not re-derived:
+#   test volumes whose specimen has no fine-tuning volume (LICONN hippocampus, FlyID49 40XW006, phDye19)
+#     Held out, not turned down: test volumes of the planned lmd_neuron_instance_v3 task, each
+#     paired with a similar fine-tuning volume of another specimen (DG and cortex; FlyID49
+#     40XW005; PPS).
+#   test volumes and boxes inside specimens this recipe holds (Kasthuri AC4, CREMI sample C, fish2 doublecube1 and quadcube4, hemibrain crop-004 / 006 / 007 / 008, male-CNS mito crop-164 / 044 / 194, two 1000^3 boxes of MANC crop-002, the second DG box, two boxes of ExPID82, the second box of FlyID49 40XW005)
+#     Held out, not turned down: the test side of the same proposal. Around its two test boxes
+#     ExPID82 also leaves out a gap of 128 voxels and the slivers of the strip x 2333-3869
+#     beside them, which are 128 to 384 voxels wide. The boxes of the male CNS in the bucket
+#     keep 1,024 voxels or more from the three male-CNS test crops, which are cut from that
+#     volume.
+#   em-drosophila-flyem-hemibrain crop-001 (ellipsoid body), crop-002 (11000^3), crop-005 (noduli)
+#     crop-001 and crop-002 hold the test regions of the three hemibrain ellipsoid-body tasks
+#     of mia-evals. Part of the 1000^3 noduli cube carries blocky labels (looked at on
+#     2026-12-14).
+#   annotations in progress that are too incomplete yet (phDye20; the second and third box of PPS; the two boxes of RID19 retina)
+#     phDye20 (snap_11132026): about half of the profiles are unpainted, and an unpainted cell
+#     is trained as background. PPS bbox2 and the RID19 retina boxes (snap_12112026): 16 to 23
+#     coarse objects that each cover several structures; PPS bbox3 is 3.9% dense. They can
+#     come back with a later export.
+#   em-mouse-Jiefu-cerebellum crop-001 (proofread-cell-agglom; cellshape-v20260528 the same)
+#     Over-fragmented labels, many small nonsense segments: in lmd_ssl_v2's 512^3 crop, 7,620
+#     objects with a median of 3,128 voxels at 8 nm, against 25-150 k elsewhere. Every
+#     lmd_ssl_v2 arm scored near zero on it.
+#   em-mouse-MICrONS-minnie65 proofread-cell-seg_m1300 (the store-wide label, 68.7 G voxels)
+#     Automated segmentation with partial proofreading; this recipe takes the hand-checked box
+#     of the store instead (the user's choice for lmd_ssl_v3).
+#   em-hydra-zhang2025 (3 crops, proofread-cell-zhang2025)
+#     20 proofread neurons in 610 G voxels, 0.4 to 0.8% dense (measured 2026-12-14). Not a
+#     dense segmentation.
+#   AxonEM (em-human-PyTC-axonem-cortex 9 stores, em-mouse-PyTC-axonem-cortex 6 stores; proofread-neurite-axonem)
+#     It labels axons only, so dendrites and glia would be trained as background.
+#   sparsely proofread LSD predictions (FlyID49 40XW005 proofread-neuron-final_5neurons; RID19 retina proofread-neuron-final_ML, proofread-neuron-final_ST)
+#     Only five named neurons of each layer were proofread; the rest of the layer is the
+#     prediction (the labels' own notes).
+#   exm-drosophila-flyliconn-FlyID10-20250923_2ndGel_PBS_MES_B1_Atto488_40XW_002
+#     manual_gt-cell-combined is 1.7% dense inside its own box, a handful of traced neurons
+#     and not a dense segmentation.
+#   exm-drosophila-rubinlab-Valentina-multiviewSIM-101926 (two boxes, manual_gt-cell-snap_12112026_bbox1 / _bbox2)
+#     First snapshots, 18.6% and 5.4% dense (measured 2026-12-14), under the density gate.
+#   CellMap crops with whole-cell layers (mus-liver-6, mus-liver-7, ctl-id8-2 ... -5, guard hair follicle, Meissner corpuscle 2)
+#     Not neuropil, and a few very large cells per crop (measured 2026-11-16): the liver crops
+#     hold 10-42 cells in 64-93 G voxels, so a 256^3 patch at 8 nm shows one or two; ctl-id8-2
+#     ... -4 are 24-28% dense with 3-6 cells; ctl-id8-5 has 2 cells; the hair follicle and
+#     Meissner layers are 0.5-16% dense. The manual_gt-neurite-* layers of the corpuscle crops
+#     label single fibre classes.
+#   Betzig light-microscopy zebrafish time series (Korra 24hpf brain, example_annotations_Thayer, two mosaic-20251001 tiles)
+#     Light microscopy at 108 x 108 x 200 nm in stores with a time axis, which no config can
+#     hold. mia-evals scores the Thayer series on its own (lm_zebrafish_cell_instance).
+#   em-drosophila-flyem-cns-mito-gt-v6, 158 of the 198 crops
+#     136 crops hold no 256^3 patch at 8 nm (their smallest side is 128 or 256 voxels). Of the
+#     62 that do, 22 are left out: ten are mostly cell bodies, glia or muscle, where the
+#     labels cut cells into blocks (166, 184, 167, 075, 176, 193, 196, 197, 175, 195); eight
+#     are filled by one very large body (162, 181, 180, 172, 006, 140, 001, 182); three are
+#     test (164, 044, 194); one overlaps a test crop (198).
+#   em-zebrafinch-FFN-j0126-areaX crop-001 ... crop-033 (LMD's own copies of the 33 cubes)
+#     Cut to the labels: 29 of the 33 are smaller than one 256^3 patch at 8 nm. This recipe
+#     reads the same cubes from the LSD release (lsd-crop-001 ... 033 of
+#     corpus/external.yaml), whose image extends past the labels.
+#   volumes carrying only auto_pred-* labels, and the CREMI test crops (A+, B+, C+), which carry no labels
+#     Model output is not ground truth; the CREMI challenge withholds its test annotations.
+
+# ---------------------------------------------------------------------------
+# Global settings — apply to every volume unless overridden per volume below.
+# ---------------------------------------------------------------------------
+size_weighting_exponent: 0.4
+resolutions:
+- - 8.0
+  - 8.0
+  - 8.0
+patch_size:
+- 256
+- 256
+- 256
+output_axes: lcxyz
+samples_per_epoch: 1000
+
+# ---------------------------------------------------------------------------
+# Volumes (13).
+# ---------------------------------------------------------------------------
+volumes:
+- name: liconn_mouse_dg
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-DG-20250809_ExPID19-02_2ndGel_C5_Atto488_40XW_002/crop-001.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/manual_gt-cell-final
+  bounding_box:
+  - - 1413
+    - 1895
+  - - 514
+    - 996
+  - - 83
+    - 277
+  normalize_max: 1085
+  normalize_min: 295
+- name: liconn_mouse_cortex
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-cortex-20250822_ExPID09_2ndGel_30percentSucrose-Glycerol_40XW_003/crop-001.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/manual_gt-cell-final_halfB
+  bounding_box:
+  - - 1183
+    - 1814
+  - - 1280
+    - 1911
+  - - 157
+    - 265
+  normalize_max: 585
+  normalize_min: 165
+- name: liconn_expid82_a
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 300
+    - 2333
+  - - 393
+    - 9070
+  - - 158
+    - 1254
+  normalize_max: 255
+  normalize_min: 1
+- name: liconn_expid82_b
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 3869
+    - 7380
+  - - 393
+    - 9070
+  - - 158
+    - 1254
+  normalize_max: 255
+  normalize_min: 1
+- name: liconn_expid82_c
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 2333
+    - 3869
+  - - 393
+    - 2810
+  - - 158
+    - 1254
+  normalize_max: 255
+  normalize_min: 1
+- name: liconn_expid82_d
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 2333
+    - 3869
+  - - 4090
+    - 6266
+  - - 158
+    - 1254
+  normalize_max: 255
+  normalize_min: 1
+- name: liconn_expid82_e
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 2333
+    - 3869
+  - - 7546
+    - 9070
+  - - 158
+    - 1254
+  normalize_max: 255
+  normalize_min: 1
+- name: flyid49_40xw005
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-drosophila-flyliconn-FlyID49-2ndgel-DUP-BIS-40XW005-20260625/crop-001.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/manual_gt-cell-final
+  bounding_box:
+  - - 911
+    - 1393
+  - - 911
+    - 1393
+  - - 429
+    - 623
+  normalize_max: 1613
+  normalize_min: 206
+- name: flyid49_40xw002
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-drosophila-flyliconn-FlyID49-2ndgel-BIS-40XW002-20260625/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/manual_gt-cell-snap_11132026
+  bounding_box:
+  - - 911
+    - 1393
+  - - 911
+    - 1393
+  - - 118
+    - 312
+  normalize_max: 1489
+  normalize_min: 221
+- name: flyid49_mirrorscope_central
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-drosophila-flyliconn-FlyID49-mirrorscope-central-20260702/crop-001_central.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/manual_gt-cell-snap_10022026
+  bounding_box:
+  - - 13719
+    - 14201
+  - - 16025
+    - 16507
+  - - 3570
+    - 3764
+  normalize_max: 4988
+  normalize_min: 650
+- name: pps_261015_002_opticlobe
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-drosophila-flyliconn-matt-PPS-261015-002-OpticLobe-30x/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/manual_gt-cell-snap_11202026
+  bounding_box:
+  - - 1000
+    - 1482
+  - - 1000
+    - 1482
+  - - 807
+    - 1001
+  normalize_max: 7830
+  normalize_min: 2195
+  resolutions:
+  - - 6.4
+    - 6.4
+    - 6.4
+- name: rubinlab_lobetm1
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-drosophila-rubinlab-30X_lobeTm1_NHS546_687um_lower-laser_n2/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/manual_gt-cell-final
+  bounding_box:
+  - - 700
+    - 1181
+  - - 700
+    - 1181
+  - - 101
+    - 295
+  normalize_max: 1585
+  normalize_min: 336
+  resolutions:
+  - - 5.12
+    - 5.12
+    - 5.12
+- name: valentina_isim_16x
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-drosophila-rubinlab-Valentina-iSIM-Hari-101626/crop-001_16X_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/manual_gt-cell-final
+  bounding_box:
+  - - 518
+    - 1118
+  - - 1333
+    - 1933
+  - - 1719
+    - 2231
+  normalize_max: 18179.7
+  normalize_min: 8.0
+  resolutions:
+  - - 6.4
+    - 6.4
+    - 6.4

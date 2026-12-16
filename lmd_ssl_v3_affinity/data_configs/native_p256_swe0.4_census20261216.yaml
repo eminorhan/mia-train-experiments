@@ -1,0 +1,1615 @@
+# lmd_ssl_v3_affinity data config: Native resolution. Derived on 2026-12-16 by make_native.py
+# (in this folder) from the base config,
+#   8nm_p256_swe0.4_census20261216.yaml  sha256:156800cedad91bab
+# The base's volumes, labels, boxes, windows and weights, with one change: every volume is read at its own
+# stored (level-0) voxel size instead of at 8 nm, through a per-volume `resolutions`. A 256^3 patch is 256^3
+# stored image voxels and no image is resampled; a label stored on a coarser grid than its image is still
+# brought onto the image's grid. miao draws an entry in proportion to weight x size ** exponent, with size
+# counted at the level it reads, which here is level 0 for every volume.
+#
+# 98 of the base's 109 entries. 11 are left out: at its stored voxel size the labeled box of the
+# volume is thinner than a 256^3 patch on some axis. They are named at the end of this header.
+#
+# Left out (stored voxel size x, y, z in nm; box in stored voxels where the entry has one):
+#   kasthuri15_ac3  6 x 6 x 29  box 1024x1024x100
+#   cremi_sample_a  4 x 4 x 40  box 1250x1250x125
+#   cremi_sample_b  4 x 4 x 40  box 1250x1250x125
+#   microns_minnie65  8 x 8 x 40  box 660x346x110
+#   liconn_mouse_dg  9.999 x 9.999 x 25  box 482x482x194
+#   liconn_mouse_cortex  9.999 x 9.999 x 25  box 631x631x108
+#   flyid49_40xw005  5.078 x 5.078 x 12.5  box 482x482x194
+#   flyid49_40xw002  5.078 x 5.078 x 12.5  box 482x482x194
+#   flyid49_mirrorscope_central  4.906 x 4.906 x 31.25  box 482x482x194
+#   pps_261015_002_opticlobe  3.6 x 3.6 x 13.33  box 482x482x194
+#   rubinlab_lobetm1  3.385 x 3.385 x 9.375  box 481x481x194
+
+# ---------------------------------------------------------------------------
+# Global settings. miao needs a global `resolutions`; every volume below overrides it.
+# ---------------------------------------------------------------------------
+size_weighting_exponent: 0.4
+resolutions:
+- - 8.0
+  - 8.0
+  - 8.0
+patch_size:
+- 256
+- 256
+- 256
+output_axes: lcxyz
+samples_per_epoch: 1000
+
+# ---------------------------------------------------------------------------
+# Volumes (98).
+# ---------------------------------------------------------------------------
+volumes:
+- name: fish2_doublecube2
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-zebrafish-fish2/crop-002_doublecube2_x120000_y45500_z0.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-seg230927
+  bounding_box:
+  - - 0
+    - 2000
+  - - 0
+    - 2000
+  - - 0
+    - 2120
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 7.5
+  normalize_max: 254
+  normalize_min: 0
+- name: fish2_quadcube1
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-zebrafish-fish2/crop-003_quadcube1_x23908_y18314_z0.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-seg230927
+  bounding_box:
+  - - 0
+    - 2000
+  - - 0
+    - 2000
+  - - 0
+    - 1364
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 7.5
+  normalize_max: 252
+  normalize_min: 1
+- name: fish2_quadcube2
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-zebrafish-fish2/crop-004_quadcube2_x15114_y10046_z0.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-seg230927
+  bounding_box:
+  - - 0
+    - 2000
+  - - 0
+    - 2000
+  - - 0
+    - 1364
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 7.5
+  normalize_max: 250
+  normalize_min: 1
+- name: fish2_quadcube3
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-zebrafish-fish2/crop-005_quadcube3_x9638_y10314_z0.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-seg230927
+  bounding_box:
+  - - 0
+    - 2000
+  - - 0
+    - 2000
+  - - 0
+    - 1364
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 7.5
+  normalize_max: 249
+  normalize_min: 1
+- name: hemibrain_crop003_10k
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-hemibrain/crop-003_10k_x8000_y17000_z11000.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-hemibrain-v1.2
+  bounding_box:
+  - - 0
+    - 10000
+  - - 0
+    - 10000
+  - - 0
+    - 10000
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 254
+  normalize_min: 8
+- name: manc_crop001
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-manc/crop-001.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-manc-v1.2-crop001
+  bounding_box:
+  - - 0
+    - 16000
+  - - 0
+    - 16000
+  - - 0
+    - 1000
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: pyr_ca3_crop001
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-mouse-PYR-ca3-hippocampus/crop-001_ca3.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-seg_m357
+  bounding_box:
+  - - 0
+    - 10000
+  - - 0
+    - 10000
+  - - 0
+    - 2048
+  resolutions:
+  - - 18.0
+    - 18.0
+    - 45.0
+  normalize_max: 241
+  normalize_min: 1
+- name: pyr_ca3_crop002
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-mouse-PYR-ca3-hippocampus/crop-002_ca3.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-seg_m357
+  bounding_box:
+  - - 0
+    - 10000
+  - - 0
+    - 10000
+  - - 0
+    - 2048
+  resolutions:
+  - - 18.0
+    - 18.0
+    - 45.0
+  normalize_max: 240
+  normalize_min: 0
+- name: pyr_ca3_crop003
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-mouse-PYR-ca3-hippocampus/crop-003_ca3.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-seg_m357
+  bounding_box:
+  - - 0
+    - 10000
+  - - 0
+    - 10000
+  - - 0
+    - 2048
+  resolutions:
+  - - 18.0
+    - 18.0
+    - 45.0
+  normalize_max: 241
+  normalize_min: 1
+- name: cns_mito_crop004
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-004_box003.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 384
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop019
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-019_box018.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 512
+  - - 0
+    - 512
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop031
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-031_box030.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 512
+  - - 0
+    - 512
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop037
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-037_box036.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 768
+  - - 0
+    - 896
+  - - 0
+    - 896
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop047
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-047_box046.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 512
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop061
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-061_box060.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 512
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop066
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-066_box065.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 512
+  - - 0
+    - 384
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop067
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-067_box066.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 1152
+  - - 0
+    - 896
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop068
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-068_box067.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 768
+  - - 0
+    - 896
+  - - 0
+    - 768
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop069
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-069_box068.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 896
+  - - 0
+    - 1152
+  - - 0
+    - 1152
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop074
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-074_box073.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 768
+  - - 0
+    - 640
+  - - 0
+    - 768
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop083
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-083_box082.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 640
+  - - 0
+    - 896
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop090
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-090_box089.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 768
+  - - 0
+    - 640
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop091
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-091_box090.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 384
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop092
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-092_box091.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 384
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop094
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-094_box093.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 512
+  - - 0
+    - 512
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop095
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-095_box094.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 1024
+  - - 0
+    - 768
+  - - 0
+    - 640
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop096
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-096_box095.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 896
+  - - 0
+    - 640
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop098
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-098_box097.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 384
+  - - 0
+    - 384
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop099
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-099_box098.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 768
+  - - 0
+    - 384
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop100
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-100_box099.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 1280
+  - - 0
+    - 896
+  - - 0
+    - 896
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop101
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-101_box100.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 768
+  - - 0
+    - 768
+  - - 0
+    - 640
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop102
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-102_box101.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 384
+  - - 0
+    - 384
+  - - 0
+    - 640
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop107
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-107_box106.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 384
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop111
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-111_box110.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 1152
+  - - 0
+    - 768
+  - - 0
+    - 768
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop112
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-112_box111.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 512
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop113
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-113_box112.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 640
+  - - 0
+    - 512
+  - - 0
+    - 1024
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop115
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-115_box114.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 640
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop118
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-118_box117.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 512
+  - - 0
+    - 384
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop121
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-121_box120.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 640
+  - - 0
+    - 640
+  - - 0
+    - 768
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop129
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-129_box128.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 512
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop130
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-130_box129.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 1280
+  - - 0
+    - 640
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop131
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-131_box130.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 1024
+  - - 0
+    - 640
+  - - 0
+    - 896
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop141
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-141_box140.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 1152
+  - - 0
+    - 1024
+  - - 0
+    - 896
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop142
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-142_box141.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 384
+  - - 0
+    - 384
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop150
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-150_box149.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 1152
+  - - 0
+    - 640
+  - - 0
+    - 640
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop170
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-170_box169.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 640
+  - - 0
+    - 896
+  - - 0
+    - 640
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop173
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-173_box172.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 896
+  - - 0
+    - 896
+  - - 0
+    - 1024
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop174
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-174_box173.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 768
+  - - 0
+    - 768
+  - - 0
+    - 512
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: cns_mito_crop188
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-cns-mito-gt-v6/crop-188_box187.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-v1.0
+  bounding_box:
+  - - 0
+    - 384
+  - - 0
+    - 512
+  - - 0
+    - 384
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: zebrafinch_j0126_crop001
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z255-383_y1407-1663_x1535-1791.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop002
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z2559-2687_y4991-5247_x4863-5119.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop003
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z2815-2943_y5631-5887_x4607-4863.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop004
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z2834-2984_y5311-5461_x5077-5227.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop005
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z2868-3018_y5744-5894_x5157-5307.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop006
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z2874-3024_y5707-5857_x5304-5454.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop007
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z2934-3084_y5115-5265_x5140-5290.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop008
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3096-3246_y5954-6104_x5813-5963.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop009
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3118-3268_y6538-6688_x6100-6250.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop010
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3126-3276_y6857-7007_x5694-5844.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop011
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3436-3586_y599-749_x2779-2929.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop012
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3438-3588_y2775-2925_x3476-3626.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop013
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3456-3606_y3188-3338_x4043-4193.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop014
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3492-3642_y7888-8038_x8374-8524.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop015
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3492-3642_y841-991_x381-531.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop016
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3596-3746_y3888-4038_x3661-3811.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop017
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3604-3754_y4101-4251_x3493-3643.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop018
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3608-3758_y3829-3979_x3423-3573.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop019
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3702-3852_y9605-9755_x2244-2394.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop020
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3710-3860_y8691-8841_x2889-3039.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop021
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3722-3872_y4548-4698_x2879-3029.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop022
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3734-3884_y4315-4465_x2209-2359.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop023
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z3914-4064_y9035-9185_x2573-2723.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop024
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z4102-4252_y6330-6480_x1899-2049.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop025
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z4312-4462_y9341-9491_x2419-2569.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop026
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z4440-4590_y7294-7444_x2350-2500.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop027
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z4801-4951_y10154-10304_x1972-2122.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop028
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z4905-5055_y928-1078_x1729-1879.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop029
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z4951-5101_y9415-9565_x2272-2422.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop030
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z5001-5151_y9426-9576_x2197-2347.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop031
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z5119-5247_y1023-1279_x1663-1919.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop032
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z5405-5555_y10490-10640_x3406-3556.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: zebrafinch_j0126_crop033
+  path: /groups/miaai/miaai/lmd-external-wrappers/zebrafinch_j0126_lsd_cubes/gt_z734-884_y9561-9711_x563-713.zarr
+  image_key: raw
+  format: zarr2
+  label_key: labels/neuron_ids
+  label_fill: -1
+  resolutions:
+  - - 9.0
+    - 9.0
+    - 20.0
+  normalize_max: 250
+  normalize_min: 23
+- name: flyem_optic_lobe_box1
+  path: /nrs/flyem/optic-lobe
+  image_key: optic-lobe-grayscale
+  format: precomputed
+  label_key: optic-lobe-precomputed-seg-v1.1
+  bounding_box:
+  - - 6912
+    - 28416
+  - - 19584
+    - 48384
+  - - 27648
+    - 40960
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: flyem_optic_lobe_box2
+  path: /nrs/flyem/optic-lobe
+  image_key: optic-lobe-grayscale
+  format: precomputed
+  label_key: optic-lobe-precomputed-seg-v1.1
+  bounding_box:
+  - - 15104
+    - 24064
+  - - 18176
+    - 46208
+  - - 21504
+    - 27648
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: flyem_optic_lobe_box3
+  path: /nrs/flyem/optic-lobe
+  image_key: optic-lobe-grayscale
+  format: precomputed
+  label_key: optic-lobe-precomputed-seg-v1.1
+  bounding_box:
+  - - 11520
+    - 28416
+  - - 26496
+    - 43776
+  - - 40960
+    - 44032
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: flyem_optic_lobe_box4
+  path: /nrs/flyem/optic-lobe
+  image_key: optic-lobe-grayscale
+  format: precomputed
+  label_key: optic-lobe-precomputed-seg-v1.1
+  bounding_box:
+  - - 28416
+    - 32384
+  - - 25088
+    - 42752
+  - - 30720
+    - 40960
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: flyem_optic_lobe_box5
+  path: /nrs/flyem/optic-lobe
+  image_key: optic-lobe-grayscale
+  format: precomputed
+  label_key: optic-lobe-precomputed-seg-v1.1
+  bounding_box:
+  - - 11392
+    - 24448
+  - - 14848
+    - 19584
+  - - 27648
+    - 36864
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+- name: flyem_malecns_box1
+  path: gs://flyem-male-cns
+  image_key: em/em-clahe-jpeg
+  format: precomputed
+  label_key: v1.0/segmentation
+  bounding_box:
+  - - 36864
+    - 88320
+  - - 16128
+    - 41472
+  - - 22528
+    - 39424
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+  weight: 0.599057
+- name: flyem_malecns_box2
+  path: gs://flyem-male-cns
+  image_key: em/em-clahe-jpeg
+  format: precomputed
+  label_key: v1.0/segmentation
+  bounding_box:
+  - - 36864
+    - 61696
+  - - 46336
+    - 64512
+  - - 73216
+    - 113024
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+  weight: 0.530029
+- name: flyem_malecns_box3
+  path: gs://flyem-male-cns
+  image_key: em/em-clahe-jpeg
+  format: precomputed
+  label_key: v1.0/segmentation
+  bounding_box:
+  - - 36864
+    - 65792
+  - - 10496
+    - 37632
+  - - 14080
+    - 22528
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+  weight: 0.291462
+- name: flyem_malecns_box4
+  path: gs://flyem-male-cns
+  image_key: em/em-clahe-jpeg
+  format: precomputed
+  label_key: v1.0/segmentation
+  bounding_box:
+  - - 36864
+    - 76032
+  - - 8960
+    - 16128
+  - - 22528
+    - 34048
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+  weight: 0.189444
+- name: flyem_malecns_box5
+  path: gs://flyem-male-cns
+  image_key: em/em-clahe-jpeg
+  format: precomputed
+  label_key: v1.0/segmentation
+  bounding_box:
+  - - 34304
+    - 65536
+  - - 51968
+    - 62720
+  - - 67584
+    - 73216
+  resolutions:
+  - - 8.0
+    - 8.0
+    - 8.0
+  normalize_max: 255
+  normalize_min: 0
+  weight: 0.137297
+- name: liconn_expid82_a
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 300
+    - 2333
+  - - 393
+    - 9070
+  - - 158
+    - 1254
+  resolutions:
+  - - 9.708549316000001
+    - 9.708549316000001
+    - 12.953368000000001
+  normalize_max: 255
+  normalize_min: 1
+- name: liconn_expid82_b
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 3869
+    - 7380
+  - - 393
+    - 9070
+  - - 158
+    - 1254
+  resolutions:
+  - - 9.708549316000001
+    - 9.708549316000001
+    - 12.953368000000001
+  normalize_max: 255
+  normalize_min: 1
+- name: liconn_expid82_c
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 2333
+    - 3869
+  - - 393
+    - 2810
+  - - 158
+    - 1254
+  resolutions:
+  - - 9.708549316000001
+    - 9.708549316000001
+    - 12.953368000000001
+  normalize_max: 255
+  normalize_min: 1
+- name: liconn_expid82_d
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 2333
+    - 3869
+  - - 4090
+    - 6266
+  - - 158
+    - 1254
+  resolutions:
+  - - 9.708549316000001
+    - 9.708549316000001
+    - 12.953368000000001
+  normalize_max: 255
+  normalize_min: 1
+- name: liconn_expid82_e
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-mouse-liconn-ExPID82-1/crop-001_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/proofread-cell-agglom-dense-v20240123
+  bounding_box:
+  - - 2333
+    - 3869
+  - - 7546
+    - 9070
+  - - 158
+    - 1254
+  resolutions:
+  - - 9.708549316000001
+    - 9.708549316000001
+    - 12.953368000000001
+  normalize_max: 255
+  normalize_min: 1
+- name: valentina_isim_16x
+  path: /groups/miaai/miaai/lmd-v0.0.1/data/exm-drosophila-rubinlab-Valentina-iSIM-Hari-101626/crop-001_16X_fullvol.zarr
+  image_key: raw
+  format: zarr3
+  label_key: labels/manual_gt-cell-final
+  bounding_box:
+  - - 518
+    - 1118
+  - - 1333
+    - 1933
+  - - 1719
+    - 2231
+  resolutions:
+  - - 3.340625
+    - 3.340625
+    - 3.340625
+  normalize_max: 18179.7
+  normalize_min: 8.0
