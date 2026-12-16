@@ -49,7 +49,12 @@ SMOKE_LOGS=$LOGS/smoke              # the smoke's config, script and logs
 SMOKE_RUNS=$RUNS/smoke              # the smoke's run directories
 QUEUE=${QUEUE:-gpu_b300}                            # one node
 PARALLEL_QUEUE=${PARALLEL_QUEUE:-gpu_b300_parallel}  # several whole nodes
-SLOTS_PER_GPU=12
+# Slots per GPU of a one-node job, smokes included (a slot = one core and 40 GiB of host memory). 2 is
+# lmd_ssl_v3_cellmap's value on B300: its 4-per-GPU run kept 12 of 16 cores busy and peaked at 208 GiB of 640.
+# Not measured for these arms. On the first one, watch data_wait_frac and the job's memory;
+# `SLOTS_PER_GPU=4 bash submit.sh ...` is the fallback.
+SLOTS_PER_GPU=${SLOTS_PER_GPU:-2}
+NODE_SLOTS=96                       # a run on several nodes takes whole nodes: 96 slots each
 SMOKE_GPUS=${SMOKE_GPUS:-1}         # the smoke's GPUs; its derived config gets dp_replicate = 1, dp_shard = SMOKE_GPUS
 EXCLUDE_HOSTS=${EXCLUDE_HOSTS:-}
 WRAPPERS=/groups/miaai/miaai/lmd-external-wrappers   # our wrappers around volumes that stay in their owners' folders
@@ -188,8 +193,8 @@ submit () {
     args+=(-q "$QUEUE" -gpu "num=$procs" -n "$((SLOTS_PER_GPU * procs))")
   else
     # `*_parallel` allocates whole nodes; `mode=shared` so one torchrun per node sees all its GPUs.
-    args+=(-q "$PARALLEL_QUEUE" -app "parallel-$((SLOTS_PER_GPU * procs))" -gpu "num=$procs:mode=shared"
-           -n "$((SLOTS_PER_GPU * procs * nodes))")
+    args+=(-q "$PARALLEL_QUEUE" -app "parallel-$NODE_SLOTS" -gpu "num=$procs:mode=shared"
+           -n "$((NODE_SLOTS * nodes))")
   fi
   [[ -n "$SELECT" ]] && args+=(-R "$SELECT")
   [[ -n "$dep" && "$dep" != DRYRUN ]] && args+=(-w "done($dep)")
@@ -224,5 +229,6 @@ fi
 if [[ $REAL -eq 1 ]]; then
   cmd=$(write_cmd "$GEN" "$NAME" "$USED" "$GPUS" "$NODES" --output-root "$RUNS" --resume)
   REAL_ID=$(submit "$LOGS" "$NAME" "$cmd" "$GPUS" "$NODES" "$WALL" "$SMOKE_ID")
-  echo "real   $NAME: job $REAL_ID, $NODES node(s) x $GPUS GPU(s), wall $WALL  ($cmd)${SMOKE_ID:+, starts after done($SMOKE_ID)}"
+  if (( NODES == 1 )); then SLOTS=$((SLOTS_PER_GPU * GPUS)); else SLOTS=$((NODE_SLOTS * NODES)); fi
+  echo "real   $NAME: job $REAL_ID, $NODES node(s) x $GPUS GPU(s), $SLOTS slots, wall $WALL  ($cmd)${SMOKE_ID:+, starts after done($SMOKE_ID)}"
 fi
