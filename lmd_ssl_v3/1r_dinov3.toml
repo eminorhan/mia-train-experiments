@@ -37,11 +37,13 @@ global_crop_size = 256            # 2 global views of 32^3 = 32,768 tokens
 local_crop_size = 112             # 8 local views of 14^3 = 2,744 tokens
 n_local_crops = 8
 global_crop_scale = [0.32, 1.0]   # the share of the crop's volume a view covers
-local_crop_scale = [0.05, 0.32]
+local_crop_scale = [0.04, 0.12]   # 34 to 49% of the crop's side (the default 0.05 to 0.32 spans up to 68%)
 head_n_prototypes = 65536
 mask_ratio_min_max = [0.1, 0.5]   # iBOT masks, on half of the global views
 mask_sample_probability = 0.5
 warmup_teacher_temp_steps = 30000 # teacher temperature 0.04 -> 0.07
+# No added noise (the default, std 0.05, hides low-contrast crops); blur of at most 1 voxel (default 2).
+augmentation = { noise_prob = 0.0, blur_sigma = [0.1, 1.0] }
 
 [data]
 name = "miao_volumes"

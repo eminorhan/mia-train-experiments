@@ -11,7 +11,8 @@
 # additions:
 #   - The node count is read from the config: dp_replicate nodes of dp_shard x tp GPUs each. One node goes to
 #     gpu_b300 under `torchrun --standalone`; several go to gpu_b300_parallel under mia-train's
-#     deploy/lsf/launch_multinode.sh (arm 1f_p384: four nodes). The smoke always runs on one node.
+#     deploy/lsf/launch_multinode.sh (arm 1f_p384: four nodes). The smoke always runs on one node, on one GPU
+#     (arm 1r_dinov3: two).
 #   - The mia-train and miao commits a job runs depend on the arm: see "The code an arm runs" below.
 #   - EXCLUDE_HOSTS="host1 host2" keeps jobs off the named nodes. Default: none.
 #   - Each one-node job keeps its Python and compile caches in node-local scratch and deletes them when it ends.
@@ -42,16 +43,18 @@ SMOKE_RUNS=$RUNS/smoke              # the smoke's run directories
 QUEUE=${QUEUE:-gpu_b300}                            # one node
 PARALLEL_QUEUE=${PARALLEL_QUEUE:-gpu_b300_parallel}  # several whole nodes
 SLOTS_PER_GPU=12
-SMOKE_GPUS=${SMOKE_GPUS:-1}         # the smoke's GPUs; its derived config gets dp_replicate = 1, dp_shard = SMOKE_GPUS
+SMOKE_GPUS=${SMOKE_GPUS:-}          # the smoke's GPUs: 1 unless the arm needs more (set with its code below); its
+                                    # derived config gets dp_replicate = 1, dp_shard = SMOKE_GPUS
 EXCLUDE_HOSTS=${EXCLUDE_HOSTS:-}
 # The miao the job imports: a read-only copy of one commit of our fork (github.com/eminorhan/miao), first on
 # PYTHONPATH; the job stops unless it is the miao imported. It depends on the arm too; MIAO_SRC overrides it.
 MIAO_SRC=${MIAO_SRC:-}
 THREADS="export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4"
 # inductor's layout optimisation can hand cuDNN SDPA a query with a non-unit last stride under compile, killing
-# the run at step 1; every compiled run of ours sets this. A multi-node run does not get it (the launcher starts a
-# fresh shell on each node), and SimMIM does not need it: the compiler leaves the layout alone for a model with one
-# convolution (measured 2026-11-17, probes/layout_opt on /nrs).
+# the run at step 1; every compiled run of ours sets this. A multi-node run up to arm 1q does not get it (its
+# launcher starts a fresh shell on each node), and SimMIM does not need it: the compiler leaves the layout alone
+# for a model with one convolution (measured 2026-11-17, probes/layout_opt on /nrs). The launcher of arm 1r's
+# mia-train passes it on to the nodes.
 COMPILE_ENV="export TORCHINDUCTOR_LAYOUT_OPTIMIZATION=0"
 WRAPPERS=/groups/miaai/miaai/lmd-external-wrappers   # our wrappers around volumes that stay in their owners' folders
 
@@ -76,11 +79,17 @@ CONFIG="$HERE/$NAME.toml"
 #   1n, 1o    mia-train 5b3aac1, the next commit: it fixes the compiled sliding-window layer. The same miao.
 #   1l, 1m, 1p  the mia-train commit that gives MAE block masking. It follows the miao 0.5.0 migration, so
 #             these arms run on miao 0.5.0 (c53052d) and on data configs in its format.
+#   1r        mia-train 13f66a0, where the DINOv3 algorithm draws each masked view's ratio at random (e9aebe5)
+#             and computes its DINO loss in float32 (13f66a0), and miao 0.6.0 (f5d14db), which reads the data
+#             configs in the 0.5.0 format. Its smoke takes two GPUs: the algorithm's KoLeo term refuses a batch
+#             of one crop.
 case $NAME in
+  1r_*) : "${MIA_TRAIN:=$PINS/mia-train-pinned/13f66a0}" "${MIAO_SRC:=$PINS/miao-pinned/f5d14db/src}" "${SMOKE_GPUS:=2}" ;;
   1l_*|1m_*|1p_*) : "${MIA_TRAIN:=$PINS/mia-train-pinned/$MAE_COMMIT}" "${MIAO_SRC:=$PINS/miao-pinned/c53052d/src}" ;;
   1n_*|1o_*) : "${MIA_TRAIN:=$PINS/mia-train-pinned/5b3aac1}" "${MIAO_SRC:=$PINS/miao-pinned/28229ac/src}" ;;
   *)         : "${MIA_TRAIN:=$PINS/mia-train-pinned/8af6a8f}" "${MIAO_SRC:=$PINS/miao-pinned/28229ac/src}" ;;
 esac
+: "${SMOKE_GPUS:=1}"
 [[ -d $MIA_TRAIN/src && -d $MIAO_SRC/miao ]] || { echo "$NAME: no mia-train at $MIA_TRAIN or no miao at $MIAO_SRC" >&2; exit 2; }
 LAUNCHER=$MIA_TRAIN/deploy/lsf/launch_multinode.sh
 GEN=$LOGS; if (( DRY )); then GEN=$LOGS/dryrun; fi   # where this call writes job scripts and config copies
@@ -152,7 +161,7 @@ write_cmd () {
     echo "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True"
     if (( nodes == 1 )); then
       # Node-local scratch for the caches, removed when the job ends. A multi-node run keeps PyTorch's defaults:
-      # the launcher starts a fresh shell on each node and passes on PYTHONPATH only.
+      # the launcher starts a fresh shell on each node and does not pass these two on.
       echo 'SCRATCH=/scratch/${USER:-$(id -un)}/lmd3_${LSB_JOBID:-manual}'
       echo 'mkdir -p "$SCRATCH"'
       echo "trap 'rm -rf \"\$SCRATCH\"' EXIT TERM"

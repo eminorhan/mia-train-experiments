@@ -273,6 +273,25 @@ last column links each run's training config.
   [`ext_no-flyliconn-dual_8nm_p384_swe0.4_min1e8_up8_census20261116.yaml`](data_configs/ext_no-flyliconn-dual_8nm_p384_swe0.4_min1e8_up8_census20261116.yaml).
   The base config itself trained on all 425, before the deletion began. Larger inputs trained on all 425 up to
   step 225,000 and on the 420 after it.
+- **DINOv3 algorithm.** A student network learns to match a teacher of the same architecture, and the teacher
+  is a moving average of the student. From each 256³ crop the algorithm cuts 2 global views (32 to 100% of the
+  crop's volume, resized to 256³) and 8 local views (4 to 12%, which is 34 to 49% of the crop's side, resized
+  to 112³). Each view gets its own flips, in-plane quarter turn, brightness, contrast and blur. Three settings
+  differ from the algorithm's defaults: the local views are smaller (the default, 5 to 32% of the volume,
+  spans more than half the crop's side), the blur is at most 1 voxel wide instead of 2, and no noise is added
+  (the default noise hid the content of low-contrast crops; `probes/dinov3_views_page` in this experiment's
+  /nrs directory shows the views). The student sees every view, with blocks of
+  patches hidden in one of a crop's two global views (10 to 50% of that view). The teacher sees the global
+  views whole. Three losses train the student: DINO (its class token must match the teacher's for another view
+  of the same crop), iBOT (at each hidden patch it must match the teacher) and KoLeo (the class tokens of a
+  batch are pushed apart). The released checkpoint holds the backbone only, so the two projection heads, of
+  65,536 prototypes each, start from random init. In a test on two H200 GPUs (2026-12-17,
+  `probes/dinov3_smoke_h200` in this experiment's /nrs directory) a crop cost 2.7 times a SimMIM crop (1,173
+  against 429 TFLOP per step) and 115 GiB of GPU memory in training steps, 138 GiB in the uncompiled step the
+  trainer runs once at start-up. The run therefore trains one crop per GPU on four nodes, as the larger-inputs
+  run does. Two crops per GPU were not tested: by these numbers the start-up step would exceed a B300 GPU's 268
+  GiB. A checkpoint of this run holds both networks: the student's backbone under `model.` and the teacher's
+  under `teacher.backbone.`.
 - **MAE.** The encoder sees only the visible 10% of the patches, and a decoder of 4 blocks, 512 wide, predicts
   the hidden ones. The masks are drawn as in SimMIM: 90% of the crop, in 32-voxel blocks. The loss is the
   squared error on the raw voxels, where SimMIM's is the absolute error. The plain ViT has rotary position
@@ -297,7 +316,11 @@ last column links each run's training config.
   attention over all tokens, as in fine-tuning and prediction, runs 1.35 times faster (50.6 ms per layer
   against 68.6 ms for four 256³ crops). A run that starts from the released checkpoint keeps that
   checkpoint's 16 heads of 64 channels.
-- **Code.** The runs down to the larger model use mia-train 8af6a8f and miao 28229ac, as the data-config runs
-  do. The sliding-window runs use mia-train 5b3aac1, the next commit, which fixes the compiled sliding-window
-  layer. The MAE runs use mia-train d414a95, which adds block masking to MAE, and miao 0.5.0. Their data
-  configs are the same two files in that format (`..._miao0.5.yaml`). [`submit.sh`](submit.sh) names the commits.
+- **Code.** The base config and the larger model use mia-train 8af6a8f and miao 28229ac, as the data-config
+  runs do. The sliding-window runs use mia-train 5b3aac1, the next commit, which fixes the compiled
+  sliding-window layer. The MAE runs use mia-train d414a95, which adds block masking to MAE, and miao 0.5.0.
+  Their data configs are the same two files in that format (`..._miao0.5.yaml`). The DINOv3 run uses mia-train
+  13f66a0 and miao 0.6.0, on the 256³ file in that format. Two commits made for this run are in it. From
+  e9aebe5 on, each masked view draws its masking ratio at random between 10 and 50%; before, as in Meta's code,
+  a GPU that holds one crop masked at 50% on every step. From 13f66a0 on, the DINO loss is computed in float32;
+  before, its logged value moved in steps of 1/16. [`submit.sh`](submit.sh) names the commits.

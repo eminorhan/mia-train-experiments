@@ -26,6 +26,7 @@
 #   1n_p384_slide16_g4           1f with sliding-window attention (16 tokens) and four global blocks
 #   1o_p384_slide16_g4_scratch   1n from scratch
 #   1p_mae_b64       1l with 8 crops per rank: global batch 64, so twice the crops in the same 250k steps
+#   1r_dinov3        1a with the 3D DINOv3 algorithm in place of SimMIM, on four nodes with one crop per rank
 #
 # WHAT TO READ
 #   train/loss, val/loss   Masked L1. Not comparable between arms (each draws its own crops) or with lmd_ssl_v2
@@ -35,6 +36,10 @@
 #   data_wait_frac         Near 0, with a short spike every 31,250 steps (15,625 in 1p): the loader restarts at
 #                          an epoch's end. Expect more in 1l and 1p: the loaders set their pace (benchmark 12-08).
 #   lr                     3e-4 at step 5k, then linear to 3e-7 at 250k. Validation every 10k steps.
+#   1r_dinov3              loss = (dino_global + 8 x dino_local) / 9 + ibot + 0.2 x koleo. Both dino terms start
+#                          at 11.1 (ln 65,536), ibot at 5.5 (one of a crop's two global views is masked).
+#                          masked_fraction, over both global views: about 0.15. No step time on B300 yet (two
+#                          H200 GPUs: 2.9 s per step).
 set -euo pipefail
 
 EXP=/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3   # this experiment's home on /nrs
@@ -42,7 +47,7 @@ RUNS=$EXP/runs
 VIEW=$EXP/tensorboard
 VENV=/groups/scicompsoft/home/orhane/myvenv
 ARMS=(1a_base 1b_em 1c_exm 1d_res_4to16nm 1e_native 1f_p384 1g_data10pct 1h_data1pct 1i_swe0.2 1j_swe0.8
-      1k_vithplus 1l_mae 1m_mae_p384 1n_p384_slide16_g4 1o_p384_slide16_g4_scratch 1p_mae_b64)
+      1k_vithplus 1l_mae 1m_mae_p384 1n_p384_slide16_g4 1o_p384_slide16_g4_scratch 1p_mae_b64 1r_dinov3)
 
 PORT=6006 LIST=0
 for arg in "$@"; do
