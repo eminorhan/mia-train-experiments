@@ -1,0 +1,85 @@
+# lmd_ssl_v3 arm 1r, DINOv3 algorithm: arm 1a (1a_base.toml) with the 3D version of the DINOv3 algorithm in place of
+# SimMIM. Each 256^3 crop gives 2 global views (256^3) and 8 local views (112^3); a student and its moving-average
+# teacher train on them with the DINO, iBOT and KoLeo losses. One crop per rank on four B300 nodes (global batch
+# 32, as in 1a): the layout of 1f.
+# Differs from 1a in: [algorithm], batch_size, dp_replicate, and the data config (the base config without the
+# volume whose finest level was deleted, 420 entries, in the format of miao 0.5 and later).
+experiment_name = "lmd3__1r_dinov3"
+
+[model]
+name = "dinov3_vit3d"
+img_size = 256            # 32^3 = 32,768 tokens at patch 8
+patch_size = 8            # 64 nm tokens at 8 nm
+in_chans = 1
+embed_dim = 1024          # ViT-L
+depth = 24
+num_heads = 16
+n_storage_tokens = 4
+layerscale_init = 1.0e-05
+mask_k_bias = true
+pos_embed_rope_dtype = "fp32"
+pos_embed_rope_type = "vanilla"
+drop_path_rate = 0.0
+use_fa4 = false           # `[trainer].compile` needs torch SDPA
+attn_max_score = 1e5
+
+[init]
+# The released checkpoint holds the backbone only: the DINO and iBOT heads start from random init.
+path = "/groups/miaai/miaai/pretrained_models/dinov3/dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth"
+inflate_2d_to_3d = true
+skip = ["rope_embed."]    # the 3D RoPE tables are rebuilt
+strict = true
+
+[algorithm]
+name = "dinov3"
+total_steps = 250000              # = max_steps: the teacher's momentum runs from 0.992 to 1 over the run
+global_crop_size = 256            # 2 global views of 32^3 = 32,768 tokens
+local_crop_size = 112             # 8 local views of 14^3 = 2,744 tokens
+n_local_crops = 8
+global_crop_scale = [0.32, 1.0]   # the share of the crop's volume a view covers
+local_crop_scale = [0.05, 0.32]
+head_n_prototypes = 65536
+mask_ratio_min_max = [0.1, 0.5]   # iBOT masks, on half of the global views
+mask_sample_probability = 0.5
+warmup_teacher_temp_steps = 30000 # teacher temperature 0.04 -> 0.07
+
+[data]
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3/data_configs/ext_no-flyliconn-dual_8nm_p256_swe0.4_min1e8_up8_census20261116_miao0.5.yaml"
+samples_per_epoch = 1000000
+defer_image_ops = true
+
+[val_data]
+# Fresh random crops from the same corpus: a progress readout, not a held-out set.
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/lmd_ssl_v3/data_configs/ext_no-flyliconn-dual_8nm_p256_swe0.4_min1e8_up8_census20261116_miao0.5.yaml"
+samples_per_epoch = 128
+defer_image_ops = true
+
+[trainer]
+max_steps = 250000
+batch_size = 1            # per rank; x 32 ranks -> global batch 32
+lr = 0.0003
+warmup_steps = 5000
+min_lr_ratio = 0.001
+weight_decay = 0.05
+grad_clip_norm = 1.0
+layerwise_lr_decay = 1.0
+patch_embed_lr_mult = 1.0
+lr_schedule = "linear"
+precision = "bf16"
+compile = true            # needs TORCHINDUCTOR_LAYOUT_OPTIMIZATION=0 in the job
+activation_checkpointing = false
+log_every = 1000
+val_every = 10000
+checkpoint_every = 25000
+num_workers = 8
+seed = 0
+
+[parallelism]
+dp_replicate = 4          # four B300 nodes
+dp_shard = 8              # the 8 GPUs of a node
+tp = 1
+
+[augment]
+rotate = "inplane"        # as in 1a; the algorithm adds each view's own crop, flips, turns and intensity changes

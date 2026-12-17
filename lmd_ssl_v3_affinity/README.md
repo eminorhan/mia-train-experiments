@@ -4,9 +4,10 @@ The experiment fine-tunes lmd_ssl_v3 encoders to predict affinities (`affinity_s
 volumes, and scores the resulting neuron instance segmentations with mia-evals. It follows the affinity arms of
 [`lmd_ssl_v2`](../lmd_ssl_v2/), with more fine-tuning data and a larger test set.
 
-**Status on 2026-12-16:** the fine-tuning data configs, the training configs of the fourteen arms, `submit.sh` and
-`tensorboard.sh` are written. No run has been launched. The scoring scripts and the mia-evals task are not
-written. The test volumes named below are the planned ones.
+**Status on 2026-12-17:** eleven of the fourteen arms are submitted: six are running, the first since 2026-12-16,
+and five wait for a free node. The three arms that need four nodes (`1f_p384`, `1k_vithplus`, `1m_mae_p384`) are
+not submitted. The mia-evals tasks are defined: `lmd_neuron_instance_v3`, with `em_neuron_instance_v1` and
+`exm_neuron_instance_v1` for its EM and its ExM volumes. The scoring scripts are not written, and no run is scored.
 
 [The split page](https://fileglancer.int.janelia.org/files/dLLjve-fpPGXhnVi/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3_affinity/probes/split_page/splits.html)
 shows every fine-tuning and test volume with a picture and a neuroglancer view (it opens on the Janelia
@@ -131,7 +132,7 @@ epoch.
 | FlyID49, Drosophila | field 40XW005: 0.044 GVox, 11.1% | 40XW005 (its first box), 40XW002 and mirrorscope-central: 0.14 GVox, 0.31% |
 | Optic lobe ExM volumes, Drosophila | none | PPS, lobeTm1 and Valentina iSIM: 0.27 GVox, 0.39% |
 | **Test data** | | |
-| mia-evals task | `lmd_neuron_instance_v2` | planned: `lmd_neuron_instance_v3`, with an EM-only and an ExM-only task beside it |
+| mia-evals task | `lmd_neuron_instance_v2` | `lmd_neuron_instance_v3`; its EM and ExM volumes are also tasks of their own, `em_neuron_instance_v1` and `exm_neuron_instance_v1` |
 | Volumes | 7 | 20 |
 | ... EM / ExM | 4 / 3 | 13 / 7 |
 | Size | 11.8 GVox | 27.2 GVox |

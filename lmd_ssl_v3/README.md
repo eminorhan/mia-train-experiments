@@ -258,7 +258,7 @@ last column links each run's training config.
 | Config | Algorithm | Model | Start | Input size | Global batch | Compared with | Training config |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Base config | SimMIM | DINOv3 ViT-L | released checkpoint | 256³ | 32 | | [`1a_base.toml`](1a_base.toml) |
-| DINOv3 algorithm | **DINOv3, 3D version** | DINOv3 ViT-L | released checkpoint | 256³ | 32 | base config | not written yet |
+| DINOv3 algorithm | **DINOv3, 3D version** | DINOv3 ViT-L | released checkpoint | 256³ | 32 | base config | [`1r_dinov3.toml`](1r_dinov3.toml) | 
 | Larger model | SimMIM | **DINOv3 ViT-H+ (840M parameters)** | released checkpoint | 256³ | 32 | base config | [`1k_vithplus.toml`](1k_vithplus.toml) |
 | MAE | **MAE** | **plain ViT-L, 8 heads of 128 channels** | **random init** | 256³ | 32 | base config | [`1l_mae.toml`](1l_mae.toml) |
 | MAE, larger inputs | MAE | plain ViT-L, 8 heads of 128 channels | random init | **384³** | 32 | MAE | [`1m_mae_p384.toml`](1m_mae_p384.toml) |
