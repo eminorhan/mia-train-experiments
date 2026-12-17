@@ -285,13 +285,15 @@ last column links each run's training config.
   views whole. Three losses train the student: DINO (its class token must match the teacher's for another view
   of the same crop), iBOT (at each hidden patch it must match the teacher) and KoLeo (the class tokens of a
   batch are pushed apart). The released checkpoint holds the backbone only, so the two projection heads, of
-  65,536 prototypes each, start from random init. In a test on two H200 GPUs (2026-12-17,
-  `probes/dinov3_smoke_h200` in this experiment's /nrs directory) a crop cost 2.7 times a SimMIM crop (1,173
-  against 429 TFLOP per step) and 115 GiB of GPU memory in training steps, 138 GiB in the uncompiled step the
-  trainer runs once at start-up. The run therefore trains one crop per GPU on four nodes, as the larger-inputs
-  run does. Two crops per GPU were not tested: by these numbers the start-up step would exceed a B300 GPU's 268
-  GiB. A checkpoint of this run holds both networks: the student's backbone under `model.` and the teacher's
-  under `teacher.backbone.`.
+  65,536 prototypes each, start from random init. In a test on two B300 GPUs with one crop each (2026-12-17,
+  `probes/dinov3_smoke_h200` in this experiment's /nrs directory) a crop cost 2.7 times a SimMIM crop (1,170
+  against 429 TFLOP per step), a step took 1.43 s, and a GPU held 115 GiB in training steps and 127 GiB in the
+  uncompiled step the trainer runs once at start-up, of its 268 GiB. The run trains one crop per GPU on four
+  nodes, as the larger-inputs run does. At the measured pace 250,000 steps take 4.1 days; four nodes have not
+  been timed, and two nodes of H200 GPUs ran 10% slower per step than two H200 GPUs on one node (3.18 s against
+  2.88 s). Two crops per GPU were not tested: by these numbers they would need about 230 GiB in training steps
+  and 255 GiB in the start-up step. A checkpoint of this run holds both networks: the student's backbone under
+  `model.` and the teacher's under `teacher.backbone.`.
 - **MAE.** The encoder sees only the visible 10% of the patches, and a decoder of 4 blocks, 512 wide, predicts
   the hidden ones. The masks are drawn as in SimMIM: 90% of the crop, in 32-voxel blocks. The loss is the
   squared error on the raw voxels, where SimMIM's is the absolute error. The plain ViT has rotary position

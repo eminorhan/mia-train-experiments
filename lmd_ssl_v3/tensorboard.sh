@@ -38,8 +38,8 @@
 #   lr                     3e-4 at step 5k, then linear to 3e-7 at 250k. Validation every 10k steps.
 #   1r_dinov3              loss = (dino_global + 8 x dino_local) / 9 + ibot + 0.2 x koleo. Both dino terms start
 #                          at 11.1 (ln 65,536), ibot at 5.5 (one of a crop's two global views is masked).
-#                          masked_fraction, over both global views: about 0.15. No step time on B300 yet (two
-#                          H200 GPUs: 2.9 s per step).
+#                          masked_fraction, over both global views: about 0.15. Two B300 GPUs took 1.43 s per
+#                          step: samples_per_s is about 22 if four nodes keep that pace.
 set -euo pipefail
 
 EXP=/nrs/scicompsoft/orhane/mia-train-experiments/lmd_ssl_v3   # this experiment's home on /nrs
