@@ -1,0 +1,74 @@
+# generative_pretraining arm 1a: flow matching (mia-train's `flow_matching`, JiT-style) on one volume, the LMD
+# hemibrain 10k crop at 8 nm. A demo: does the loss fall, and do the generated samples improve?
+# One H100 node, one 256^3 crop per GPU.
+experiment_name = "genpt__1a_hemibrain"
+
+[model]
+name = "dinov3_vit3d"
+img_size = 256            # 32^3 = 32,768 tokens at patch 8
+patch_size = 8            # 64 nm tokens at 8 nm
+in_chans = 1
+embed_dim = 1024          # ViT-L
+depth = 24
+num_heads = 16
+n_storage_tokens = 4
+layerscale_init = 1.0e-05
+mask_k_bias = true
+pos_embed_rope_dtype = "fp32"
+pos_embed_rope_type = "vanilla"
+drop_path_rate = 0.0
+use_fa4 = false           # `[trainer].compile` needs torch SDPA
+attn_max_score = 1e5
+
+[init]
+path = "/groups/miaai/miaai/pretrained_models/dinov3/dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth"
+inflate_2d_to_3d = true
+skip = ["rope_embed."]    # the 3D RoPE tables are rebuilt
+strict = true
+
+[algorithm]
+name = "flow_matching"
+noise_level_mean = 0.8    # JiT's values
+noise_level_std = 0.8
+noise_scale = 1.0
+ema_decay = 0.999         # a 25k-step run: 0.9999 would still hold 8% of the starting weights at the end
+
+[data]
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/generative_pretraining/data_configs/hemibrain_10k_train.yaml"
+samples_per_epoch = 1000000
+defer_image_ops = true
+
+[val_data]
+name = "miao_volumes"
+config_path = "/groups/scicompsoft/home/orhane/projects/mia-train-experiments/generative_pretraining/data_configs/hemibrain_10k_val.yaml"
+samples_per_epoch = 64
+defer_image_ops = true
+
+[trainer]
+max_steps = 25000
+batch_size = 1            # per rank; x 8 ranks -> global batch 8
+lr = 0.0003
+warmup_steps = 2500
+min_lr_ratio = 0.001
+weight_decay = 0.05
+grad_clip_norm = 1.0
+layerwise_lr_decay = 1.0
+patch_embed_lr_mult = 1.0
+lr_schedule = "linear"
+precision = "bf16"
+compile = true            # needs TORCHINDUCTOR_LAYOUT_OPTIMIZATION=0 in the job
+activation_checkpointing = false
+log_every = 100
+val_every = 1000
+checkpoint_every = 5000
+num_workers = 2           # 2 slots per GPU
+seed = 0
+
+[parallelism]
+dp_replicate = 1
+dp_shard = 8              # the 8 GPUs of one H100 node
+tp = 1
+
+[augment]
+rotate = "inplane"        # geometric only: the target is the input

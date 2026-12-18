@@ -1,0 +1,13 @@
+# generative_pretraining, validation data: the slab x in [9000, 10000) of the LMD hemibrain 10k volume,
+# which training (hemibrain_10k_train.yaml) never reads.
+resolutions: [[8.0, 8.0, 8.0]]
+patch_size: [256, 256, 256]
+output_axes: lcxyz
+samples_per_epoch: 64          # the run config's [val_data] section overrides this
+volumes:
+  - name: "em-drosophila-flyem-hemibrain/crop-003_10k"
+    path: "/groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-hemibrain/crop-003_10k_x8000_y17000_z11000.zarr"
+    image_key: "raw"
+    format: "zarr3"
+    normalize: true            # uint8 / 255
+    bounding_box: [[9000, 10000], [0, 10000], [0, 10000]]

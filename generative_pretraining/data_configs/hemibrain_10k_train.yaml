@@ -1,0 +1,14 @@
+# generative_pretraining, training data: the LMD hemibrain 10k volume (FIB-SEM, 10,000^3 voxels at 8 nm,
+# uint8), x in [0, 9000). The slab x in [9000, 10000) is validation's (hemibrain_10k_val.yaml): miao keeps
+# every crop inside its box, so the two never share a voxel.
+resolutions: [[8.0, 8.0, 8.0]]
+patch_size: [256, 256, 256]
+output_axes: lcxyz
+samples_per_epoch: 1000        # the run config's [data] section overrides this
+volumes:
+  - name: "em-drosophila-flyem-hemibrain/crop-003_10k"
+    path: "/groups/miaai/miaai/lmd-v0.0.1/data/em-drosophila-flyem-hemibrain/crop-003_10k_x8000_y17000_z11000.zarr"
+    image_key: "raw"
+    format: "zarr3"
+    normalize: true            # uint8 / 255
+    bounding_box: [[0, 9000], [0, 10000], [0, 10000]]
